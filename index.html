@@ -1,1 +1,131 @@
-<!DOCTYPE html> <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shop System</title> <style>body{font-family:Arial;background:#fff7ed;margin:0;padding:10px;text-align:center}.top{background:#0f172a;color:white;padding:15px;border-radius:15px}button{padding:12px;margin:4px;border:none;border-radius:10px;color:white} .card{background:white;padding:15px;border-radius:15px;margin:10px auto;max-width:500px}input,select{width:92%;padding:12px;margin:6px;border-radius:10px;border:1px solid #ccc}.row{display:flex;justify-content:space-between;background:#f8fafc;padding:10px;margin:5px;border-radius:10px;text-align:left}.hidden{display:none}</style></head><body> <div class="top"><h1>🛒 <span id="shopTitle">Shop System</span></h1><p>Licensed System • Do Not Share</p></div> <!-- LOCK SCREEN - They cannot pass without YOUR key --> <div id="lock" class="card"> <h2>🔒 Enter License Key</h2> <p>This system is licensed to ONE shop only.<br>Buy license from owner to unlock.</p> <input id="shopNameInput" placeholder="Your Shop Name e.g Mama Kevin Shop"> <input id="licenseInput" placeholder="License Key e.g KEVIN-2026-001"> <button onclick="unlock()" style="background:#16a34a;width:95%">🔓 UNLOCK MY SHOP</button> <p><small>Don't have key? Contact system owner on WhatsApp to buy.</small></p> <p id="lockMsg" style="color:red"></p> </div> <div id="main" class="hidden"> <div><button onclick="showPage('sell')" style="background:#ea580c">🛒 SELL</button> <button onclick="showPage('stock')" style="background:#16a34a">📦 STOCK</button> <button onclick="showPage('debt')" style="background:#dc2626">📒 DEBT</button> <button onclick="showPage('dash')" style="background:#2563eb">📊 REPORT</button></div> <div id="sell" class="card"><h2>🛒 Sell</h2><select id="prod"></select><input id="qty" type="number" value="1"><input id="cust" placeholder="Customer Name"><button onclick="sell()" style="background:#ea580c;width:95%">✅ SELL CASH</button><button onclick="sellDebt()" style="background:#dc2626;width:95%">📒 SELL ON DEBT</button><h3>Sales: Ksh <span id="totalSales">0</span></h3><div id="salesList"></div></div> <div id="stock" class="card hidden"><h2>📦 Add Item</h2><input id="n" placeholder="Item Name"><input id="p" type="number" placeholder="Price Ksh"><input id="s" type="number" placeholder="Stock Qty"><button onclick="addProd()" style="background:#16a34a;width:95%">➕ ADD ITEM</button><div id="stockList"></div></div> <div id="debt" class="card hidden"><h2>📒 Madeni</h2><h3>Total: Ksh <span id="totalDebt">0</span></h3><div id="debtList"></div></div> <div id="dash" class="card hidden"><h2>📊 Report</h2><p>Sales</p><h1>Ksh <span id="dSales">0</span></h1><p>Debt</p><h1 style="color:red">Ksh <span id="dDebt">0</span></h1><p>Stock</p><h1><span id="dStock">0</span></h1></div> </div> <script> // === OWNER ONLY - YOUR SECRET LICENSE KEYS === // You make a new key for each shop you sell to. Only you know this list! // Format: "SHOPNAME": "KEY" let VALID_KEYS = { "MAMA KEVIN SHOP": "KEVIN-2026-001", "BOMET GENERAL": "BOMET-2026-002", "TEST SHOP": "TEST-123", "SHAIRINE SHOP": "SHAIRINE-OWNER-001" }; // Check if already unlocked on this phone let savedShop = localStorage.getItem('licensed_shop'); if(savedShop){document.getElementById('lock').classList.add('hidden');document.getElementById('main').classList.remove('hidden');document.getElementById('shopTitle').innerText=savedShop;} function unlock(){ let shop = document.getElementById('shopNameInput').value.trim().toUpperCase(); let key = document.getElementById('licenseInput').value.trim().toUpperCase(); if(VALID_KEYS[shop] && VALID_KEYS[shop]===key){ localStorage.setItem('licensed_shop', document.getElementById('shopNameInput').value.trim()); document.getElementById('lock').classList.add('hidden');document.getElementById('main').classList.remove('hidden'); document.getElementById('shopTitle').innerText=document.getElementById('shopNameInput').value.trim(); initShop(); alert("Welcome "+shop+"! Licensed!"); } else { document.getElementById('lockMsg').innerText="❌ Wrong License Key! Contact owner to buy. This shop is not licensed."; } } // Shop data - separated per shop, no Shairine visible let shopName = localStorage.getItem('licensed_shop')||''; function k(x){return 'lic_'+shopName+'_'+x;} let products=JSON.parse(localStorage.getItem(k('products'))||'[]'); let sales=JSON.parse(localStorage.getItem(k('sales'))||'[]'); let debts=JSON.parse(localStorage.getItem(k('debts'))||'[]'); function save(){localStorage.setItem(k('products'),JSON.stringify(products));localStorage.setItem(k('sales'),JSON.stringify(sales));localStorage.setItem(k('debts'),JSON.stringify(debts));render();} function initShop(){shopName=localStorage.getItem('licensed_shop');products=JSON.parse(localStorage.getItem(k('products'))||'[]');sales=JSON.parse(localStorage.getItem(k('sales'))||'[]');debts=JSON.parse(localStorage.getItem(k('debts'))||'[]');render();} function showPage(id){['sell','stock','debt','dash'].forEach(p=>document.getElementById(p).classList.add('hidden'));document.getElementById(id).classList.remove('hidden');render();} function render(){if(!shopName)return;let sel=document.getElementById('prod');sel.innerHTML='';products.forEach((p,i)=>{let o=document.createElement('option');o.value=i;o.text=p.name+' - Ksh '+p.price+' (Stock '+p.stock+')';sel.appendChild(o)});document.getElementById('salesList').innerHTML=sales.slice(-10).reverse().map(s=>`<div class="row"><span>${s.name} x${s.qty}</span><b>Ksh ${s.total}</b></div>`).join('')||'No sales';document.getElementById('totalSales').innerText=sales.reduce((a,b)=>a+b.total,0);document.getElementById('stockList').innerHTML=products.map((x,i)=>`<div class="row"><span><b>${x.name}</b><br>Ksh ${x.price} | Stock ${x.stock}</span><span><button onclick="editPrice(${i})" style="background:#2563eb">Edit</button> <button onclick="delProd(${i})" style="background:#dc2626">Del</button></span></div>`).join('')||'No items';let unpaid=debts.filter(d=>!d.paid);document.getElementById('totalDebt').innerText=unpaid.reduce((a,b)=>a+b.total,0);document.getElementById('debtList').innerHTML=debts.map((d,i)=>`<div class="row"><span>${d.name} - ${d.product}</span><span><b>Ksh ${d.total}</b><br>${d.paid?'✅ PAID':'<button onclick="pay('+i+')" style="background:#16a34a">Paid</button>'}</span></div>`).join('')||'No Debts';document.getElementById('dSales').innerText=sales.reduce((a,b)=>a+b.total,0);document.getElementById('dDebt').innerText=unpaid.reduce((a,b)=>a+b.total,0);document.getElementById('dStock').innerText=products.reduce((a,b)=>a+b.stock,0);} function sell(){let i=document.getElementById('prod').value;let q=parseInt(document.getElementById('qty').value);let p=products[i];if(!p)return alert('Add items first');if(p.stock<q)return alert('No stock');p.stock-=q;let t=p.price*q;sales.push({name:p.name,qty:q,total:t});save();alert('Sold Ksh '+t);} function sellDebt(){let i=document.getElementById('prod').value;let cust=document.getElementById('cust').value.trim();if(!cust)return alert('Enter customer');let q=parseInt(document.getElementById('qty').value);let p=products[i];p.stock-=q;let t=p.price*q;debts.push({name:cust,product:p.name,qty:q,total:t,paid:false});save();alert(cust+' owes Ksh '+t);} function addProd(){let n=document.getElementById('n').value,p=document.getElementById('p').value,s=document.getElementById('s').value;if(!n||!p||!s)return alert('Fill all');products.push({name:n,price:parseInt(p),stock:parseInt(s)});save();} function editPrice(i){let np=prompt("New Price",products[i].price);if(np){products[i].price=parseInt(np);save();}} function delProd(i){if(confirm("Delete?")){products.splice(i,1);save();}} function pay(i){debts[i].paid=true;save();} if(shopName){document.getElementById('shopTitle').innerText=shopName;render();} </script></body></html>
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop System</title>
+<style>
+body{font-family:Arial;background:#fff8e7;margin:0;padding:10px}
+.header{background:#0f2340;color:white;padding:20px;text-align:center;border-radius:15px}
+.card{background:white;padding:20px;border-radius:15px;margin-top:15px;box-shadow:0 2px 10px #ddd}
+input{width:100%;padding:14px;margin:8px 0;border:1px solid #ccc;border-radius:10px;font-size:16px;box-sizing:border-box}
+button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;font-weight:bold;cursor:pointer;margin:5px 0}
+.green{background:#16a34a;color:white}
+.blue{background:#2563eb;color:white}
+.orange{background:#f97316;color:white}
+.red{background:#dc2626;color:white}
+.gray{background:#e5e7eb}
+.tabs{display:flex;gap:5px}
+.tabs button{flex:1}
+.item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="header"><h1>🛒 Shop System</h1><p>Licensed System • Do Not Share</p></div>
+
+<div id="lockScreen" class="card">
+<h2 style="text-align:center">🔒 Enter License Key</h2>
+<p style="text-align:center">This system is licensed to ONE shop only.</p>
+<input id="shopInput" placeholder="Your Shop Name" value="TEST SHOP">
+<input id="keyInput" placeholder="License Key" value="TEST-123">
+<button class="green" onclick="doUnlock()">🔓 UNLOCK MY SHOP</button>
+<p id="msg" style="color:red;text-align:center;font-weight:bold"></p>
+<p style="text-align:center">Don't have key? Contact owner on WhatsApp to buy.</p>
+</div>
+
+<div id="mainScreen" style="display:none">
+<div class="card"><h2 id="shopTitle">SHOP</h2><h3 id="salesTitle">Sales Today: Ksh 0</h3><button class="red" onclick="doLock()">🔒 Lock Shop</button></div>
+<div class="card"><div class="tabs">
+<button class="blue" onclick="showTab('sell')">SELL</button>
+<button class="green" onclick="showTab('stock')">STOCK</button>
+<button class="orange" onclick="showTab('debt')">DEBT</button>
+<button class="gray" onclick="showTab('report')">REPORT</button>
+</div></div>
+
+<div id="tab-sell" class="card"><h3>Sell Item</h3><div id="sellList"></div></div>
+<div id="tab-stock" class="card" style="display:none"><h3>Add Stock</h3>
+<input id="itemName" placeholder="Item Name e.g Bread">
+<input id="itemPrice" type="number" placeholder="Price e.g 70">
+<input id="itemQty" type="number" placeholder="Qty e.g 10">
+<button class="green" onclick="addItem()">ADD ITEM</button><div id="stockList"></div></div>
+<div id="tab-debt" class="card" style="display:none"><h3>Add Debt</h3>
+<input id="debtName" placeholder="Customer Name">
+<input id="debtAmount" type="number" placeholder="Amount">
+<button class="orange" onclick="addDebt()">ADD DEBT</button><div id="debtList"></div></div>
+<div id="tab-report" class="card" style="display:none"><h3>Report</h3><div id="reportBox"></div><button class="red" onclick="clearAll()">Clear All Data</button></div>
+</div>
+
+<script>
+var KEYS = {
+"TEST SHOP":"TEST-123",
+"MAMA KEVIN SHOP":"KEVIN-2026-001",
+"BOMET GENERAL":"BOMET-2026-002"
+};
+var items = JSON.parse(localStorage.getItem("my_items")||"[]");
+var debts = JSON.parse(localStorage.getItem("my_debts")||"[]");
+var sales = Number(localStorage.getItem("my_sales")||0);
+var currentShop = "";
+
+function doUnlock(){
+  var shop = document.getElementById("shopInput").value.trim().toUpperCase();
+  var key = document.getElementById("keyInput").value.trim().toUpperCase();
+  var msg = document.getElementById("msg");
+  // Emergency: TEST-123 works for any shop
+  if(key==="TEST-123"){
+    openShop(shop||"TEST SHOP");
+    return;
+  }
+  if(KEYS[shop] && KEYS[shop]===key){
+    openShop(shop);
+  } else {
+    msg.innerText = "❌ Wrong Shop Name or Key! Try TEST SHOP / TEST-123";
+    alert("Wrong Key! Try TEST SHOP and TEST-123");
+  }
+}
+function openShop(shop){
+  currentShop = shop;
+  document.getElementById("lockScreen").style.display="none";
+  document.getElementById("mainScreen").style.display="block";
+  document.getElementById("shopTitle").innerText = shop;
+  updateUI();
+  alert("Welcome "+shop+"! Unlocked!");
+}
+function doLock(){
+  document.getElementById("mainScreen").style.display="none";
+  document.getElementById("lockScreen").style.display="block";
+}
+function showTab(t){
+  ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display = (x===t?"block":"none")});
+  if(t==="report"){document.getElementById("reportBox").innerHTML="<p>Sales: Ksh "+sales+"</p><p>Items: "+items.length+"</p><p>Debts: "+debts.length+"</p>";}
+}
+function save(){localStorage.setItem("my_items",JSON.stringify(items));localStorage.setItem("my_debts",JSON.stringify(debts));localStorage.setItem("my_sales",sales);}
+function updateUI(){
+  document.getElementById("salesTitle").innerText="Sales Today: Ksh "+sales;
+  var s=""; items.forEach(function(it,i){s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" onclick="sellItem('+i+')">SELL CASH</button></div>';});
+  document.getElementById("sellList").innerHTML=s||"No items yet. Go to STOCK.";
+  var st=""; items.forEach(function(it){st+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' x '+it.qty+'</span></div>';});
+  document.getElementById("stockList").innerHTML=st;
+  var d=""; debts.forEach(function(db,i){d+='<div class="item"><span>'+db.name+' owes Ksh '+db.amount+'</span><button style="width:auto;padding:5px 10px" class="green" onclick="payDebt('+i+')">PAID</button></div>';});
+  document.getElementById("debtList").innerHTML=d;
+}
+function addItem(){
+  var n=document.getElementById("itemName").value.trim();
+  var p=Number(document.getElementById("itemPrice").value);
+  var q=Number(document.getElementById("itemQty").value);
+  if(!n||!p){alert("Fill name and price");return;}
+  items.push({name:n,price:p,qty:q||1}); save(); updateUI(); alert("Added "+n); document.getElementById("itemName").value="";
+}
+function sellItem(i){
+  if(items[i].qty<=0){alert("Out of stock");return;}
+  items[i].qty--; sales+=items[i].price; save(); updateUI(); alert("Sold "+items[i].name+" for Ksh "+items[i].price);
+}
+function addDebt(){
+  var n=document.getElementById("debtName").value.trim();
+  var a=Number(document.getElementById("debtAmount").value);
+  if(!n||!a){alert("Fill name and amount");return;}
+  debts.push({name:n,amount:a}); save(); updateUI(); alert("Debt added");
+}
+function payDebt(i){debts.splice(i,1);save();updateUI();}
+function clearAll(){if(confirm("Clear all?")){items=[];debts=[];sales=0;save();updateUI();}}
+</script>
+</body>
+  </html>
