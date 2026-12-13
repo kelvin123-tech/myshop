@@ -67,8 +67,8 @@ var sales = Number(localStorage.getItem("my_sales")||0);
 var currentShop = "";
 
 function doUnlock(){
-  var shop = document.getElementById("shopInput").value.trim().toUpperCase();
-  var key = document.getElementById("keyInput").value.trim().toUpperCase();
+  var shop = document.getElementById("shopInput").value.trim();
+  var key = document.getElementById("keyInput").value.trim();
   var msg = document.getElementById("msg");
   if(KEYS[shop] && KEYS[shop]===key){
     openShop(shop);
