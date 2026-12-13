@@ -56,10 +56,10 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 
 <script>
 var KEYS = {
-"TEST SHOP":"TEST-123",
 "MAMA KEVIN SHOP":"KEVIN-2026-001",
 "BOMET GENERAL":"BOMET-2026-002",
   "SHAIRINE HOME SHOP":"SHAIRINE-2026-001",
+  "KELVIN TECH SHOP":"Kelvin84",
 };
 var items = JSON.parse(localStorage.getItem("my_items")||"[]");
 var debts = JSON.parse(localStorage.getItem("my_debts")||"[]");
@@ -70,16 +70,11 @@ function doUnlock(){
   var shop = document.getElementById("shopInput").value.trim().toUpperCase();
   var key = document.getElementById("keyInput").value.trim().toUpperCase();
   var msg = document.getElementById("msg");
-  // Emergency: TEST-123 works for any shop
-  if(key==="TEST-123"){
-    openShop(shop||"TEST SHOP");
-    return;
-  }
   if(KEYS[shop] && KEYS[shop]===key){
     openShop(shop);
   } else {
     msg.innerText = "❌ Wrong Shop Name or Key! Try TEST SHOP / TEST-123";
-    alert("Wrong Key! Try TEST SHOP and TEST-123");
+    alert("Wrong Key! Contact Kelvin");
   }
 }
 function openShop(shop){
