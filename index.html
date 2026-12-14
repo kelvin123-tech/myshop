@@ -186,25 +186,31 @@ localStorage.setItem = function(k,v){
 };
 };
   </script><script>
-function fixDuplicates(){
-  try{
-    for(let k of Object.keys(localStorage)){
-      let v; try{ v=JSON.parse(localStorage.getItem(k)); }catch(e){ continue; }
-      if(!Array.isArray(v) || !v[0] || !('name' in v[0] || 'item' in v[0])) continue;
-      let map={}, order=[];
-      v.forEach(it=>{
-        let nm=(it.name||it.item||'').toString().toLowerCase().trim();
-        if(!nm) return;
-        if(!map[nm]){ map[nm]={...it}; order.push(nm); }
-        else{ map[nm].qty=(Number(map[nm].qty||0)+Number(it.qty||0)); }
-      });
-      let cleaned=order.map(n=>map[n]);
-      if(cleaned.length!==v.length) localStorage.setItem(k, JSON.stringify(cleaned));
-    }
-  }catch(e){}
-}
-fixDuplicates();
-setInterval(fixDuplicates, 2000);
-</script>
+// STOP DUPLICATES - merge on save, don't create new row
+(function(){
+  var origSet = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function(k, val){
+    try{
+      var arr = JSON.parse(val);
+      if(Array.isArray(arr) && arr.length>0 && typeof arr[0]==='object'){
+        var map={}, order=[];
+        arr.forEach(function(it){
+          var nm='';
+          for(var key in it){ if(typeof it[key]==='string' && it[key].trim()){ nm=it[key].toLowerCase().trim(); break; } }
+          if(!nm) nm=JSON.stringify(it);
+          if(!map[nm]){ map[nm]={...it}; order.push(nm); }
+          else{
+            ['qty','quantity','stock','count','amount'].forEach(function(f){
+              if(f in it) map[nm][f]=(Number(map[nm][f]||0)+Number(it[f]||0));
+            });
+          }
+        });
+        if(order.length!==arr.length) val=JSON.stringify(order.map(function(n){return map[n]}));
+      }
+    }catch(e){}
+    return origSet(k, val);
+  };
+})();
+  </script>
 </body>
   </html>
