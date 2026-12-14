@@ -25,6 +25,7 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 button:disabled{opacity:0.4;cursor:not-allowed}
 .live{font-size:13px;color:#16a34a;font-weight:bold;text-align:center}
 .small{font-size:13px;color:#666;text-align:center}
+.mini{width:auto;padding:6px 10px;font-size:13px;margin:2px}
 </style>
 </head>
 <body>
@@ -50,7 +51,12 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <input id="newShop" placeholder="New Shop Name e.g KIMANI SHOP">
 <input id="newKey" placeholder="New Key e.g KIMANI-2026-003">
 <button class="green" onclick="addCustomer()">✅ ADD CUSTOMER</button>
-<p class="small">After adding, send them:<br>Link: https://kelvin123-tech.github.io/myshop/<br>Shop Name + Key you just created</p>
+<div id="waBox" style="display:none" class="card">
+<p><b>✅ Customer Added! Send them this:</b></p>
+<p id="waPreview" class="small" style="text-align:left;background:#f0fdf4;padding:10px;border-radius:10px"></p>
+<button class="green" onclick="openWhatsApp()">📱 Send on WhatsApp</button>
+<p class="small">Tap it, pick their contact, tap Send. Done.</p>
+</div>
 <div id="customerList"></div>
 <button class="gray" onclick="hideAdmin()">Close Admin</button>
 </div>
@@ -85,8 +91,11 @@ var KEYS = {
   "SHAIRINE HOME SHOP":"SHAIRINE-2026-001",
   "KELVIN TECH SHOP":"KELVIN84",
 };
-// V3: Custom customers added via Admin Panel - saved in this phone + Firebase
 var customKeys = JSON.parse(localStorage.getItem("my_customers")||"{}");
+// V4: Blocked shops - cannot login even with correct key
+var blockedShops = JSON.parse(localStorage.getItem("my_blocked")||"{}");
+var lastAddedShop = "";
+var lastAddedKey = "";
 function getAllKeys(){
   var all = {};
   for(var k in KEYS) all[k]=KEYS[k];
@@ -112,6 +121,12 @@ function doUnlock(){
   var shop = document.getElementById("shopInput").value.trim();
   var key = document.getElementById("keyInput").value.trim();
   var msg = document.getElementById("msg");
+  // V4: Block check first
+  if(blockedShops[shop]){
+    msg.innerText = "🚫 This shop is BLOCKED. Contact Kelvin to pay / renew.";
+    alert("🚫 BLOCKED! Contact Kelvin to renew your license.");
+    return;
+  }
   var allKeys = getAllKeys();
   if(allKeys[shop] && allKeys[shop]===key){ openShop(shop); }
   else { msg.innerText = "❌ Wrong Shop Name or Key! Contact Kelvin"; alert("Wrong Key! Contact Kelvin"); }
@@ -129,7 +144,6 @@ function doLock(){
   document.getElementById("mainScreen").style.display="none";
   document.getElementById("lockScreen").style.display="block";
 }
-// --- V3 ADMIN ---
 function showAdminLogin(){ document.getElementById("adminBox").style.display="block"; }
 function hideAdmin(){ document.getElementById("adminBox").style.display="none"; document.getElementById("adminPanel").style.display="none"; }
 function doAdminLogin(){
@@ -145,7 +159,11 @@ function doAdminLogin(){
 function renderCustomerList(){
   var all = getAllKeys();
   var h = "<h4>All Customers ("+Object.keys(all).length+"):</h4>";
-  for(var s in all){ h+='<div class="item"><span>'+s+'<br><small>Key: '+all[s]+'</small></span></div>'; }
+  for(var s in all){
+    var isBlocked = blockedShops[s] ? " 🚫 BLOCKED" : " ✅ Active";
+    var blockBtn = blockedShops[s] ? '<button class="mini green" onclick="toggleBlock(\''+s.replace(/'/g,"\\'")+'\')">UNBLOCK</button>' : '<button class="mini orange" onclick="toggleBlock(\''+s.replace(/'/g,"\\'")+'\')">BLOCK</button>';
+    h+='<div class="item"><span><b>'+s+'</b>'+isBlocked+'<br><small>Key: '+all[s]+'</small></span><span>'+blockBtn+'<button class="mini red" onclick="deleteCustomer(\''+s.replace(/'/g,"\\'")+'\')">DELETE</button></span></div>';
+  }
   document.getElementById("customerList").innerHTML=h;
 }
 function addCustomer(){
@@ -156,12 +174,47 @@ function addCustomer(){
   if(all[s]){ alert("Shop already exists! Use different name"); return; }
   customKeys[s]=k;
   localStorage.setItem("my_customers", JSON.stringify(customKeys));
-  // Save to Firebase so it works on your other phone too
   if(window.saveCustomersToFirebase) saveCustomersToFirebase();
+  // V4: Prepare WhatsApp message
+  lastAddedShop = s; lastAddedKey = k;
+  var msgText = "Hi "+s+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+s+"\n🔑 Key: "+k+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
+  document.getElementById("waPreview").innerText = msgText;
+  document.getElementById("waBox").style.display="block";
   renderCustomerList();
-  alert("✅ Added "+s+"\n\nSend them:\nLink: https://kelvin123-tech.github.io/myshop/\nShop: "+s+"\nKey: "+k);
+  alert("✅ Added "+s+"\n\nNow tap 📱 Send on WhatsApp below!");
   document.getElementById("newShop").value="";
   document.getElementById("newKey").value="";
+}
+function openWhatsApp(){
+  var msgText = "Hi "+lastAddedShop+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+lastAddedShop+"\n🔑 Key: "+lastAddedKey+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
+  var url = "https://wa.me/?text=" + encodeURIComponent(msgText);
+  window.open(url, "_blank");
+}
+// V4: Delete & Block
+function deleteCustomer(shop){
+  if(!confirm("DELETE "+shop+"?\n\nThey will lose access completely. Their stock/sales data will stay in Firebase but they can't login. Continue?")) return;
+  delete customKeys[shop];
+  delete KEYS[shop];
+  delete blockedShops[shop];
+  localStorage.setItem("my_customers", JSON.stringify(customKeys));
+  localStorage.setItem("my_blocked", JSON.stringify(blockedShops));
+  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
+  if(window.saveBlockedToFirebase) saveBlockedToFirebase();
+  renderCustomerList();
+  alert("Deleted "+shop);
+}
+function toggleBlock(shop){
+  if(blockedShops[shop]){
+    delete blockedShops[shop];
+    alert("✅ UNBLOCKED "+shop+" - they can login again");
+  } else {
+    if(!confirm("BLOCK "+shop+"?\n\nThey will see BLOCKED message and cannot login until you unblock.")) return;
+    blockedShops[shop]=true;
+    alert("🚫 BLOCKED "+shop);
+  }
+  localStorage.setItem("my_blocked", JSON.stringify(blockedShops));
+  if(window.saveBlockedToFirebase) saveBlockedToFirebase();
+  renderCustomerList();
 }
 function showTab(t){
   ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display = (x===t?"block":"none")});
@@ -234,8 +287,6 @@ let dbRef = null;
 let ignoreNextFirebase = false;
 let firebaseReady = false;
 function shopKey(shop){ return shop.trim().toUpperCase().replace(/[^A-Z0-9]/g,"_"); }
-
-// V3: Load customers from Firebase on start - so Admin additions sync across your phones
 db.ref('customers').once('value').then((snap)=>{
   var data = snap.val();
   if(data){
@@ -243,9 +294,12 @@ db.ref('customers').once('value').then((snap)=>{
     localStorage.setItem("my_customers", JSON.stringify(customKeys));
   }
 });
-function saveCustomersToFirebase(){
-  db.ref('customers').set(customKeys).catch(()=>{});
-}
+db.ref('blocked').once('value').then((snap)=>{
+  var data = snap.val();
+  if(data){ blockedShops = data; localStorage.setItem("my_blocked", JSON.stringify(blockedShops)); }
+});
+function saveCustomersToFirebase(){ db.ref('customers').set(customKeys).catch(()=>{}); }
+function saveBlockedToFirebase(){ db.ref('blocked').set(blockedShops).catch(()=>{}); }
 function setupRealtime(shop){
   if(dbRef){ try{ dbRef.off(); }catch(e){} }
   firebaseReady = false;
