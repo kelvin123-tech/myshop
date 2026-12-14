@@ -86,6 +86,55 @@ function safeSync(){ try{ if(typeof syncToFirebase==="function") syncToFirebase(
 function safeSaveCust(){ try{ if(typeof saveCustomersToFirebase==="function") saveCustomersToFirebase(); }catch(e){} }
 function safeSaveBlocked(){ try{ if(typeof saveBlockedToFirebase==="function") saveBlockedToFirebase(); }catch(e){} }
 function safeSetup(s){ try{ if(typeof setupRealtime==="function") setupRealtime(s); }catch(e){} }
+  // --- FIREBASE SYNC - ADDED ---
+var firebaseConfig = {
+  apiKey: "AIzaSyCyKuFAtuhFUk0FGTFwrcm7KP9MjlEOQ0A",
+  authDomain: "shop-system-5f90b.firebaseapp.com",
+  databaseURL: "https://shop-system-5f90b-default-rtdb.firebaseio.com",
+  projectId: "shop-system-5f90b",
+  storageBucket: "shop-system-5f90b.firebasestorage.app",
+  messagingSenderId: "97612980520",
+  appId: "1:97612980520:web:ffd76e37d29c2230f1301d",
+  measurementId: "G-B7NK8GNXRM"
+};
+if(typeof firebase!=="undefined" && !firebase.apps.length){ firebase.initializeApp(firebaseConfig); }
+var fbDB = (typeof firebase!=="undefined") ? firebase.database() : null;
+function shopKey(s){ return (s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"); }
+function syncToFirebase(){
+  try{
+    if(!fbDB || !currentShop) return;
+    var data = { items: (typeof items!=="undefined"?items:[]), debts: (typeof debts!=="undefined"?debts:[]), sales: (typeof sales!=="undefined"?sales:0), lastUpdate: (myLastUpdate||Date.now()) };
+    if(typeof customers!=="undefined") data.customers = customers;
+    if(typeof customKeys!=="undefined") data.customKeys = customKeys;
+    if(typeof blockedShops!=="undefined") data.blocked = blockedShops;
+    fbDB.ref("shops/"+shopKey(currentShop)).set(data);
+  }catch(e){}
+}
+function saveCustomersToFirebase(){ syncToFirebase(); }
+function saveBlockedToFirebase(){ syncToFirebase(); }
+function setupRealtime(shop){
+  try{
+    if(!fbDB || !shop) return;
+    fbDB.ref("shops/"+shopKey(shop)).on("value", function(snap){
+      var d = snap.val(); if(!d) return;
+      if(d.lastUpdate && d.lastUpdate <= lastSeenFirebase) return;
+      lastSeenFirebase = d.lastUpdate || Date.now();
+      if(d.items) items = d.items;
+      if(d.debts) debts = d.debts;
+      if(typeof d.sales!=="undefined") sales = d.sales;
+      if(d.customers) customers = d.customers;
+      if(d.customKeys) customKeys = d.customKeys;
+      if(d.blocked) blockedShops = d.blocked;
+      try{
+        localStorage.setItem("my_items", JSON.stringify(items));
+        localStorage.setItem("my_debts", JSON.stringify(debts));
+        localStorage.setItem("my_sales", JSON.stringify(sales));
+      }catch(e){}
+      try{ if(typeof updateUI==="function") updateUI(); }catch(e){}
+    });
+  }catch(e){}
+}
+// --- END FIREBASE SYNC ---
 function doUnlock(){var shop=document.getElementById("shopInput").value.trim();var key=document.getElementById("keyInput").value.trim();var msg=document.getElementById("msg");if(blockedShops[shop]){msg.innerText="🚫 BLOCKED.";alert("🚫 BLOCKED! Contact Kelvin");return;}var all=getAllKeys();if(all[shop]&&all[shop]===key){openShop(shop);}else{msg.innerText="❌ Wrong Shop Name or Key!";alert("Wrong Key!");}}
 function openShop(shop){currentShop=shop;myLastUpdate=Date.now();document.getElementById("lockScreen").style.display="none";document.getElementById("mainScreen").style.display="block";document.getElementById("shopTitle").innerText=shop;safeSetup(shop);updateUI();alert("Welcome "+shop+"!");}
 function doLock(){document.getElementById("mainScreen").style.display="none";document.getElementById("lockScreen").style.display="block";}
