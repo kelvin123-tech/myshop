@@ -185,6 +185,26 @@ localStorage.setItem = function(k,v){
   }catch(e){}
 };
 };
-  </script>
+  </script><script>
+function fixDuplicates(){
+  try{
+    for(let k of Object.keys(localStorage)){
+      let v; try{ v=JSON.parse(localStorage.getItem(k)); }catch(e){ continue; }
+      if(!Array.isArray(v) || !v[0] || !('name' in v[0] || 'item' in v[0])) continue;
+      let map={}, order=[];
+      v.forEach(it=>{
+        let nm=(it.name||it.item||'').toString().toLowerCase().trim();
+        if(!nm) return;
+        if(!map[nm]){ map[nm]={...it}; order.push(nm); }
+        else{ map[nm].qty=(Number(map[nm].qty||0)+Number(it.qty||0)); }
+      });
+      let cleaned=order.map(n=>map[n]);
+      if(cleaned.length!==v.length) localStorage.setItem(k, JSON.stringify(cleaned));
+    }
+  }catch(e){}
+}
+fixDuplicates();
+setInterval(fixDuplicates, 2000);
+</script>
 </body>
   </html>
