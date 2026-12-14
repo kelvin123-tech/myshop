@@ -52,7 +52,7 @@ button:disabled{opacity:0.4}
 <input id="itemPrice" type="number" placeholder="Price e.g 70">
 <input id="itemQty" type="number" placeholder="Qty e.g 10">
 <button class="green" onclick="addItem()">ADD ITEM</button>
-<p class="small">V12 - Tip: To change price, tap EDIT PRICE below.</p>
+<p class="small">V13 - Tip: To change price, tap EDIT PRICE below.</p>
 <p id="stockCount" class="small" style="font-weight:bold;color:#2563eb"></p>
 <div id="stockList"></div></div>
 <div id="tab-debt" class="card" style="display:none"><h3>Add Debt</h3>
@@ -60,7 +60,7 @@ button:disabled{opacity:0.4}
 <input id="debtPhone" type="tel" placeholder="Phone Number e.g 0722345678">
 <input id="debtAmount" type="number" placeholder="Amount e.g 500">
 <button class="orange" onclick="addDebt()">ADD DEBT</button>
-<p class="small">V12 - Add phone so you can tap REMIND to send WhatsApp.</p>
+<p class="small">V13 - Add phone so you can tap REMIND to send WhatsApp.</p>
 <p id="debtTotal" class="small" style="font-weight:bold;color:#dc2626"></p>
 <div id="debtList"></div></div>
 <div id="tab-report" class="card" style="display:none"><h3>Report</h3><div id="reportBox"></div>
@@ -78,7 +78,7 @@ var ADMIN_PASS="KELVIN-ADMIN-2026";
 var items=[]; try{items=JSON.parse(localStorage.getItem("my_items")||"[]")}catch(e){}
 var debts=[]; try{debts=JSON.parse(localStorage.getItem("my_debts")||"[]")}catch(e){}
 var sales=Number(localStorage.getItem("my_sales")||0);
-var currentShop=""; var localChanged=false;
+var currentShop=""; var myLastUpdate=0; var lastSeenFirebase=0;
 function cleanName(n){return String(n).trim().toLowerCase();}
 function esc(s){return String(s).split("'").join("");}
 function formatPhone(p){p=String(p||"").replace(/[^0-9+]/g,""); if(p.startsWith("0"))p="254"+p.substring(1); if(p.startsWith("+254"))p=p.substring(1); return p;}
@@ -87,7 +87,7 @@ function safeSaveCust(){ try{ if(typeof saveCustomersToFirebase==="function") sa
 function safeSaveBlocked(){ try{ if(typeof saveBlockedToFirebase==="function") saveBlockedToFirebase(); }catch(e){} }
 function safeSetup(s){ try{ if(typeof setupRealtime==="function") setupRealtime(s); }catch(e){} }
 function doUnlock(){var shop=document.getElementById("shopInput").value.trim();var key=document.getElementById("keyInput").value.trim();var msg=document.getElementById("msg");if(blockedShops[shop]){msg.innerText="🚫 BLOCKED.";alert("🚫 BLOCKED! Contact Kelvin");return;}var all=getAllKeys();if(all[shop]&&all[shop]===key){openShop(shop);}else{msg.innerText="❌ Wrong Shop Name or Key!";alert("Wrong Key!");}}
-function openShop(shop){currentShop=shop;localChanged=false;document.getElementById("lockScreen").style.display="none";document.getElementById("mainScreen").style.display="block";document.getElementById("shopTitle").innerText=shop;safeSetup(shop);updateUI();alert("Welcome "+shop+"!");}
+function openShop(shop){currentShop=shop;myLastUpdate=Date.now();document.getElementById("lockScreen").style.display="none";document.getElementById("mainScreen").style.display="block";document.getElementById("shopTitle").innerText=shop;safeSetup(shop);updateUI();alert("Welcome "+shop+"!");}
 function doLock(){document.getElementById("mainScreen").style.display="none";document.getElementById("lockScreen").style.display="block";}
 function showAdminLogin(){document.getElementById("adminBox").style.display="block";}
 function hideAdmin(){document.getElementById("adminBox").style.display="none";document.getElementById("adminPanel").style.display="none";}
@@ -101,7 +101,7 @@ function changeKey(shop){var all=getAllKeys();var oldKey=all[shop];var nk=prompt
 function deleteCustomer(shop){if(!confirm("DELETE "+shop+"?"))return;delete customKeys[shop];delete KEYS[shop];delete blockedShops[shop];localStorage.setItem("my_customers",JSON.stringify(customKeys));localStorage.setItem("my_blocked",JSON.stringify(blockedShops));safeSaveCust();safeSaveBlocked();renderCustomerList();alert("Deleted "+shop);}
 function toggleBlock(shop){if(blockedShops[shop]){delete blockedShops[shop];alert("✅ UNBLOCKED "+shop);}else{if(!confirm("BLOCK "+shop+"?"))return;blockedShops[shop]=true;sendBlockMsg(shop);alert("🚫 BLOCKED "+shop);}localStorage.setItem("my_blocked",JSON.stringify(blockedShops));safeSaveBlocked();renderCustomerList();}
 function showTab(t){["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display=(x===t?"block":"none")});if(t==="report"){document.getElementById("reportBox").innerHTML="<p>Sales Today: Ksh "+sales+"</p><p>Items: "+items.length+"</p><p>Debts: "+debts.length+" (Total: Ksh "+debts.reduce(function(a,d){return a+Number(d.amount||0)},0)+")</p>";}}
-function save(){localChanged=true;try{localStorage.setItem("my_items",JSON.stringify(items));localStorage.setItem("my_debts",JSON.stringify(debts));localStorage.setItem("my_sales",sales);}catch(e){} safeSync();}
+function save(){ myLastUpdate=Date.now(); try{localStorage.setItem("my_items",JSON.stringify(items));localStorage.setItem("my_debts",JSON.stringify(debts));localStorage.setItem("my_sales",sales);}catch(e){} safeSync();}
 function updateUI(){document.getElementById("salesTitle").innerText="Sales Today: Ksh "+sales;var s="";items.forEach(function(it,i){var dis=it.qty<=0?"disabled":"";var bt=it.qty<=0?"OUT OF STOCK":"SELL CASH";s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" '+dis+' onclick="sellItem('+i+')">'+bt+'</button></div>';});document.getElementById("sellList").innerHTML=s||"No items yet. Go to STOCK.";var st="";items.forEach(function(it,i){st+='<div class="item"><b>'+it.name+'</b> - Ksh '+it.price+' x '+it.qty+'<br><div style="margin-top:6px"><button class="mini blue" onclick="editPrice('+i+')">EDIT PRICE</button><button class="mini green" onclick="addQty('+i+')">ADD QTY</button><button class="mini orange" onclick="editQty('+i+')">SET QTY</button><button class="mini red" onclick="deleteItem('+i+')">DELETE</button></div></div>';});document.getElementById("stockList").innerHTML=st||"<p class='small'>No items yet.</p>";var sc=document.getElementById("stockCount");if(sc)sc.innerText=items.length>0?"You have "+items.length+" item(s) - scroll below":"";var tot=debts.reduce(function(a,d){return a+Number(d.amount||0)},0);var dt=document.getElementById("debtTotal");if(dt)dt.innerText=debts.length>0?"Total Owed: Ksh "+tot+" from "+debts.length+" person(s)":"";var d="";debts.forEach(function(db,i){var ph=db.phone?"📞 "+db.phone:"No phone";var rBtn=db.phone?'<button class="mini green" onclick="remindDebt('+i+')">📱 REMIND</button>':'<button class="mini gray" onclick="editDebtPhone('+i+')">+ ADD PHONE</button>';var cBtn=db.phone?'<button class="mini blue" onclick="callDebt('+i+')">📞 CALL</button>':'';d+='<div class="item"><b>'+db.name+'</b> owes <b>Ksh '+db.amount+'</b><br><small>'+ph+'</small><br><div style="margin-top:6px">'+rBtn+cBtn+'<button class="mini orange" onclick="editDebtPhone('+i+')">✏️ EDIT PHONE</button><button class="mini green" onclick="payDebt('+i+')">✅ PAID</button></div></div>';});document.getElementById("debtList").innerHTML=d;}
 function addItem(){try{var n=document.getElementById("itemName").value.trim();var p=Number(document.getElementById("itemPrice").value);var q=Number(document.getElementById("itemQty").value);if(!n){alert("Type Item Name");return;}if(!p){alert("Type Price");return;}if(!q)q=1;var f=null;for(var i=0;i<items.length;i++){if(cleanName(items[i].name)===cleanName(n)){f=items[i];break;}}if(f){f.qty+=q;f.price=p;}else{items.push({name:n,price:p,qty:q});}save();updateUI();alert("ADDED: "+n+" Ksh "+p+" x "+q);document.getElementById("itemName").value="";document.getElementById("itemPrice").value="";document.getElementById("itemQty").value="";document.getElementById("stockList").scrollIntoView({behavior:"smooth"});}catch(err){alert("ERROR: "+err.message);}}
 function editPrice(i){var it=items[i];var np=prompt("Change PRICE for "+it.name+" Old: "+it.price+" New:",it.price);if(!np)return;np=Number(np);if(!np||np<=0){alert("Enter valid price");return;}it.price=np;save();updateUI();alert("Price changed to "+np);}
@@ -128,5 +128,31 @@ db.ref('customers').once('value').then((snap)=>{var data=snap.val();if(data){for
 db.ref('blocked').once('value').then((snap)=>{var data=snap.val();if(data){blockedShops=data;try{localStorage.setItem("my_blocked",JSON.stringify(blockedShops));}catch(e){}}});
 function saveCustomersToFirebase(){db.ref('customers').set(customKeys).catch(()=>{});}
 function saveBlockedToFirebase(){db.ref('blocked').set(blockedShops).catch(()=>{});}
-function setupRealtime(shop){if(dbRef){try{dbRef.off();}catch(e){}}firebaseReady=false;var key=shopKey(shop);dbRef=db.ref('shops/'+key);dbRef.once('value').then((snap)=>{const data=snap.val();if(localChanged){syncToFirebase(true);firebaseReady=true;document.getElementById("liveStatus").innerText="● LIVE - Synced for "+shop;return;}if(data&&data.my_items){try{items=JSON.parse(data.my_items);debts=JSON.parse(data.my_debts||"[]");sales=Number(data.my_sales||0);localStorage.setItem("my_items",data.my_items);localStorage.setItem("my_debts",data.my_debts||"[]");localStorage.setItem("my_sales",sales);updateUI();}catch(e){}}else{syncToFirebase(true);}firebaseReady=true;document.getElementById("liveStatus").innerText="● LIVE - Synced for "+shop;});dbRef.on('value',(snap)=>{if(!firebaseReady)return;if(ignoreNextFirebase){ignoreNextFirebase=false;return;}if(localChanged){localChanged=false;return;}const data=snap.val();if(!data||!data.my_items)return;if(data.my_items!==localStorage.getItem("my_items")||String(data.my_sales)!==String(localStorage.getItem("my_sales"))){try{items=JSON.parse(data.my_items);debts=JSON.parse(data.my_debts||"[]");sales=Number(data.my_sales||0);localStorage.setItem("my_items",data.my_items);localStorage.setItem("my_debts",data.my_debts||"[]");localStorage.setItem("my_sales",sales);updateUI();}catch(e){}}});}
-function syncToFirebase(force){if(!dbRef)return;if(!firebaseReady&&!force)return;ignoreNextFirebase=true;dbRef.set({my_items:JSON.stringify(items
+function setupRealtime(shop){
+  if(dbRef){try{dbRef.off();}catch(e){}}
+  firebaseReady=false; var key=shopKey(shop); dbRef=db.ref('shops/'+key);
+  dbRef.once('value').then((snap)=>{
+    const data=snap.val();
+    if(data && data.my_items){
+      try{
+        var ft = Number(data.lastUpdated||0);
+        if(ft>0 && ft!==lastSeenFirebase){ lastSeenFirebase=ft; }
+        items=JSON.parse(data.my_items); debts=JSON.parse(data.my_debts||"[]"); sales=Number(data.my_sales||0);
+        localStorage.setItem("my_items",data.my_items); localStorage.setItem("my_debts",data.my_debts||"[]"); localStorage.setItem("my_sales",sales);
+        updateUI();
+      }catch(e){}
+    } else { syncToFirebase(true); }
+    firebaseReady=true; document.getElementById("liveStatus").innerText="● LIVE - Synced for "+shop;
+  });
+  dbRef.on('value',(snap)=>{
+    if(!firebaseReady) return;
+    const data=snap.val(); if(!data||!data.my_items) return;
+    var ft = Number(data.lastUpdated||0);
+    if(ft===lastSeenFirebase) return;
+    if(ft < myLastUpdate - 1000) return;
+    lastSeenFirebase=ft;
+    try{
+      items=JSON.parse(data.my_items); debts=JSON.parse(data.my_debts||"[]"); sales=Number(data.my_sales||0);
+      localStorage.setItem("my_items",data.my_items); localStorage.setItem("my_debts",data.my_debts||"[]"); localStorage.setItem("my_sales",sales);
+      updateUI();
+      var st=document.getElementById("liveStatus"); if(st) st.innerText="● LIVE - Updated from oth
