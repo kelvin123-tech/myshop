@@ -155,4 +155,12 @@ function setupRealtime(shop){
       items=JSON.parse(data.my_items); debts=JSON.parse(data.my_debts||"[]"); sales=Number(data.my_sales||0);
       localStorage.setItem("my_items",data.my_items); localStorage.setItem("my_debts",data.my_debts||"[]"); localStorage.setItem("my_sales",sales);
       updateUI();
-      var st=document.getElementById("liveStatus"); if(st) st.innerText="● LIVE - Updated from oth
+      var st=document.getElementById("liveStatus"); if(st) st.innerText="● LIVE - Updated from other phone • "+new Date().toLocaleTimeString();
+    }catch(e){}
+  });
+}
+function syncToFirebase(force){ if(!dbRef) return; if(!firebaseReady&&!force) return; var now=Date.now(); myLastUpdate=now; lastSeenFirebase=now; dbRef.set({my_items:JSON.stringify(items),my_debts:JSON.stringify(debts),my_sales:String(sales),lastUpdated:now,shopName:currentShop}).catch(()=>{}); }
+}catch(e){ console.log("Firebase error",e); }
+</script>
+</body>
+</html>
