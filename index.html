@@ -172,11 +172,18 @@ dbRef.on('value', (snap) => {
 });
 const oldSet = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(k,v){
-  oldSet(k,v);
+  try{ oldSet(k,v); }catch(e){ return; }
   if(isLoadingFromFirebase) return;
-  let all = {};
-  for(let i=0;i<localStorage.length;i++){ let key=localStorage.key(i); all[key]=localStorage.getItem(key); }
-  dbRef.set(all);
+  try{
+    let all = {};
+    for(let i=0;i<localStorage.length;i++){
+      let key = localStorage.key(i);
+      let safeKey = key.replace(/[\.\$\#\[\]\/]/g, "_");
+      all[safeKey] = localStorage.getItem(key);
+    }
+    dbRef.set(all).catch(()=>{});
+  }catch(e){}
+};
 };
   </script>
 </body>
