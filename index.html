@@ -18,11 +18,13 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 .orange{background:#f97316;color:white}
 .red{background:#dc2626;color:white}
 .gray{background:#e5e7eb}
+.purple{background:#7c3aed;color:white}
 .tabs{display:flex;gap:5px}
 .tabs button{flex:1}
 .item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between;align-items:center}
 button:disabled{opacity:0.4;cursor:not-allowed}
 .live{font-size:13px;color:#16a34a;font-weight:bold;text-align:center}
+.small{font-size:13px;color:#666;text-align:center}
 </style>
 </head>
 <body>
@@ -36,6 +38,23 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <button class="green" onclick="doUnlock()">🔓 UNLOCK MY SHOP</button>
 <p id="msg" style="color:red;text-align:center;font-weight:bold"></p>
 <p style="text-align:center">Don't have key? Contact owner on WhatsApp to buy.</p>
+<hr>
+<button class="purple" onclick="showAdminLogin()">👑 ADMIN - Add New Customer</button>
+<div id="adminBox" style="display:none">
+<p class="small">Admin only. Customers should NOT see this.</p>
+<input id="adminPass" type="password" placeholder="Admin Password">
+<button class="purple" onclick="doAdminLogin()">LOGIN AS ADMIN</button>
+<p id="adminMsg" style="color:red;text-align:center;font-weight:bold"></p>
+<div id="adminPanel" style="display:none">
+<h3 style="text-align:center">➕ Add New Customer</h3>
+<input id="newShop" placeholder="New Shop Name e.g KIMANI SHOP">
+<input id="newKey" placeholder="New Key e.g KIMANI-2026-003">
+<button class="green" onclick="addCustomer()">✅ ADD CUSTOMER</button>
+<p class="small">After adding, send them:<br>Link: https://kelvin123-tech.github.io/myshop/<br>Shop Name + Key you just created</p>
+<div id="customerList"></div>
+<button class="gray" onclick="hideAdmin()">Close Admin</button>
+</div>
+</div>
 </div>
 
 <div id="mainScreen" style="display:none">
@@ -66,6 +85,15 @@ var KEYS = {
   "SHAIRINE HOME SHOP":"SHAIRINE-2026-001",
   "KELVIN TECH SHOP":"KELVIN84",
 };
+// V3: Custom customers added via Admin Panel - saved in this phone + Firebase
+var customKeys = JSON.parse(localStorage.getItem("my_customers")||"{}");
+function getAllKeys(){
+  var all = {};
+  for(var k in KEYS) all[k]=KEYS[k];
+  for(var k2 in customKeys) all[k2]=customKeys[k2];
+  return all;
+}
+var ADMIN_PASS = "KELVIN-ADMIN-2026";
 var items = JSON.parse(localStorage.getItem("my_items")||"[]");
 var debts = JSON.parse(localStorage.getItem("my_debts")||"[]");
 var sales = Number(localStorage.getItem("my_sales")||0);
@@ -84,7 +112,8 @@ function doUnlock(){
   var shop = document.getElementById("shopInput").value.trim();
   var key = document.getElementById("keyInput").value.trim();
   var msg = document.getElementById("msg");
-  if(KEYS[shop] && KEYS[shop]===key){ openShop(shop); }
+  var allKeys = getAllKeys();
+  if(allKeys[shop] && allKeys[shop]===key){ openShop(shop); }
   else { msg.innerText = "❌ Wrong Shop Name or Key! Contact Kelvin"; alert("Wrong Key! Contact Kelvin"); }
 }
 function openShop(shop){
@@ -92,7 +121,6 @@ function openShop(shop){
   document.getElementById("lockScreen").style.display="none";
   document.getElementById("mainScreen").style.display="block";
   document.getElementById("shopTitle").innerText = shop;
-  // V2: Connect to THIS shop's realtime folder
   setupRealtime(shop);
   updateUI();
   alert("Welcome "+shop+"! Unlocked! Live Sync ON");
@@ -100,6 +128,40 @@ function openShop(shop){
 function doLock(){
   document.getElementById("mainScreen").style.display="none";
   document.getElementById("lockScreen").style.display="block";
+}
+// --- V3 ADMIN ---
+function showAdminLogin(){ document.getElementById("adminBox").style.display="block"; }
+function hideAdmin(){ document.getElementById("adminBox").style.display="none"; document.getElementById("adminPanel").style.display="none"; }
+function doAdminLogin(){
+  var p = document.getElementById("adminPass").value.trim();
+  if(p===ADMIN_PASS){
+    document.getElementById("adminPanel").style.display="block";
+    document.getElementById("adminMsg").innerText="";
+    renderCustomerList();
+  } else {
+    document.getElementById("adminMsg").innerText="❌ Wrong Admin Password";
+  }
+}
+function renderCustomerList(){
+  var all = getAllKeys();
+  var h = "<h4>All Customers ("+Object.keys(all).length+"):</h4>";
+  for(var s in all){ h+='<div class="item"><span>'+s+'<br><small>Key: '+all[s]+'</small></span></div>'; }
+  document.getElementById("customerList").innerHTML=h;
+}
+function addCustomer(){
+  var s = document.getElementById("newShop").value.trim().toUpperCase();
+  var k = document.getElementById("newKey").value.trim();
+  if(!s||!k){ alert("Fill Shop Name and Key"); return; }
+  var all = getAllKeys();
+  if(all[s]){ alert("Shop already exists! Use different name"); return; }
+  customKeys[s]=k;
+  localStorage.setItem("my_customers", JSON.stringify(customKeys));
+  // Save to Firebase so it works on your other phone too
+  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
+  renderCustomerList();
+  alert("✅ Added "+s+"\n\nSend them:\nLink: https://kelvin123-tech.github.io/myshop/\nShop: "+s+"\nKey: "+k);
+  document.getElementById("newShop").value="";
+  document.getElementById("newKey").value="";
 }
 function showTab(t){
   ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display = (x===t?"block":"none")});
@@ -143,8 +205,6 @@ function addItem(){
 }
 function sellItem(i){
   if(items[i].qty<=0){alert("Out of stock");return;}
-  // V2: Re-check latest qty before selling - prevents 2 phones selling last item twice
-  if(items[i].qty<=0){alert("Just sold out by other phone!");return;}
   items[i].qty--; sales+=items[i].price; save(); updateUI(); alert("Sold "+items[i].name+" for Ksh "+items[i].price);
 }
 function addDebt(){
@@ -173,19 +233,24 @@ const db = firebase.database();
 let dbRef = null;
 let ignoreNextFirebase = false;
 let firebaseReady = false;
+function shopKey(shop){ return shop.trim().toUpperCase().replace(/[^A-Z0-9]/g,"_"); }
 
-function shopKey(shop){
-  return shop.trim().toUpperCase().replace(/[^A-Z0-9]/g,"_");
+// V3: Load customers from Firebase on start - so Admin additions sync across your phones
+db.ref('customers').once('value').then((snap)=>{
+  var data = snap.val();
+  if(data){
+    for(var k in data){ if(!KEYS[k]) customKeys[k]=data[k]; }
+    localStorage.setItem("my_customers", JSON.stringify(customKeys));
+  }
+});
+function saveCustomersToFirebase(){
+  db.ref('customers').set(customKeys).catch(()=>{});
 }
-
-// V2 CORE: Per-shop realtime
 function setupRealtime(shop){
   if(dbRef){ try{ dbRef.off(); }catch(e){} }
   firebaseReady = false;
   var key = shopKey(shop);
   dbRef = db.ref('shops/' + key);
-
-  // 1. Load this shop's data once
   dbRef.once('value').then((snap) => {
     const data = snap.val();
     if(data && data.my_items){
@@ -199,14 +264,11 @@ function setupRealtime(shop){
         updateUI();
       }catch(e){}
     } else {
-      // New shop or first login on this phone: push current local data to its own folder
       syncToFirebase(true);
     }
     firebaseReady = true;
     document.getElementById("liveStatus").innerText = "● LIVE - Synced for " + shop;
   });
-
-  // 2. Listen LIVE - if other phone changes anything, update THIS phone instantly, no reload
   dbRef.on('value', (snap) => {
     if(!firebaseReady) return;
     if(ignoreNextFirebase){ ignoreNextFirebase = false; return; }
@@ -227,7 +289,6 @@ function setupRealtime(shop){
     }
   });
 }
-
 function syncToFirebase(force){
   if(!dbRef) return;
   if(!firebaseReady && !force) return;
