@@ -30,7 +30,6 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 </head>
 <body>
 <div class="header"><h1>🛒 Shop System</h1><p>Licensed System • Do Not Share</p></div>
-
 <div id="lockScreen" class="card">
 <h2 style="text-align:center">🔒 Enter License Key</h2>
 <p style="text-align:center">This system is licensed to ONE shop only.</p>
@@ -61,7 +60,6 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 </div>
 </div>
 </div>
-
 <div id="mainScreen" style="display:none">
 <div class="card"><h2 id="shopTitle">SHOP</h2><h3 id="salesTitle">Sales Today: Ksh 0</h3><p class="live" id="liveStatus">● LIVE - Synced</p><button class="red" onclick="doLock()">🔒 Lock Shop</button></div>
 <div class="card"><div class="tabs">
@@ -77,6 +75,7 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <input id="itemQty" type="number" placeholder="Qty e.g 10">
 <button class="green" onclick="addItem()">ADD ITEM</button>
 <p class="small">Tip: To change price, tap ✏️ EDIT PRICE below. To add more stock, tap ➕ ADD QTY.</p>
+<p id="stockCount" class="small" style="font-weight:bold;color:#2563eb"></p>
 <div id="stockList"></div></div>
 <div id="tab-debt" class="card" style="display:none"><h3>Add Debt</h3>
 <input id="debtName" placeholder="Customer Name">
@@ -84,323 +83,77 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <button class="orange" onclick="addDebt()">ADD DEBT</button><div id="debtList"></div></div>
 <div id="tab-report" class="card" style="display:none"><h3>Report</h3><div id="reportBox"></div><button class="red" onclick="clearAll()">Clear All Data</button></div>
 </div>
-
 <script>
-var KEYS = {
-  "MAMA KEVIN SHOP":"KEVIN-2026-001",
-  "BOMET GENERAL":"BOMET-2026-002",
-  "SHAIRINE HOME SHOP":"SHAIRINE-2026-001",
-  "KELVIN TECH SHOP":"KELVIN84",
-};
+var KEYS = {"MAMA KEVIN SHOP":"KEVIN-2026-001","BOMET GENERAL":"BOMET-2026-002","SHAIRINE HOME SHOP":"SHAIRINE-2026-001","KELVIN TECH SHOP":"KELVIN84"};
 var customKeys = JSON.parse(localStorage.getItem("my_customers")||"{}");
 var blockedShops = JSON.parse(localStorage.getItem("my_blocked")||"{}");
-var lastAddedShop = "";
-var lastAddedKey = "";
-var lastMsg = "";
-function getAllKeys(){
-  var all = {};
-  for(var k in KEYS) all[k]=KEYS[k];
-  for(var k2 in customKeys) all[k2]=customKeys[k2];
-  return all;
-}
+var lastAddedShop = ""; var lastAddedKey = ""; var lastMsg = "";
+function getAllKeys(){ var all={}; for(var k in KEYS) all[k]=KEYS[k]; for(var k2 in customKeys) all[k2]=customKeys[k2]; return all; }
 var ADMIN_PASS = "KELVIN-ADMIN-2026";
 var items = JSON.parse(localStorage.getItem("my_items")||"[]");
 var debts = JSON.parse(localStorage.getItem("my_debts")||"[]");
 var sales = Number(localStorage.getItem("my_sales")||0);
 var currentShop = "";
+var localChanged = false;
 function cleanName(n){ return n.trim().toLowerCase(); }
-(function dedupeOnLoad(){
-  var cleaned = [];
-  items.forEach(function(it){
-    var found = cleaned.find(function(x){ return cleanName(x.name) === cleanName(it.name); });
-    if(found){ found.qty += Number(it.qty||0); found.price = it.price; }
-    else { cleaned.push({name: it.name.trim(), price: it.price, qty: Number(it.qty||0)}); }
-  });
-  items = cleaned;
-})();
+(function dedupeOnLoad(){ var cleaned=[]; items.forEach(function(it){ var found=cleaned.find(function(x){return cleanName(x.name)===cleanName(it.name);}); if(found){found.qty+=Number(it.qty||0); found.price=it.price;} else{cleaned.push({name:it.name.trim(),price:it.price,qty:Number(it.qty||0)});} }); items=cleaned; })();
 function esc(s){ return s.replace(/'/g,"\\'"); }
-function doUnlock(){
-  var shop = document.getElementById("shopInput").value.trim();
-  var key = document.getElementById("keyInput").value.trim();
-  var msg = document.getElementById("msg");
-  if(blockedShops[shop]){
-    msg.innerText = "🚫 This shop is BLOCKED. Contact Kelvin to pay / renew.";
-    alert("🚫 BLOCKED! Contact Kelvin to renew your license.");
-    return;
-  }
-  var allKeys = getAllKeys();
-  if(allKeys[shop] && allKeys[shop]===key){ openShop(shop); }
-  else { msg.innerText = "❌ Wrong Shop Name or Key! Contact Kelvin"; alert("Wrong Key! Contact Kelvin"); }
-}
-function openShop(shop){
-  currentShop = shop;
-  document.getElementById("lockScreen").style.display="none";
-  document.getElementById("mainScreen").style.display="block";
-  document.getElementById("shopTitle").innerText = shop;
-  setupRealtime(shop);
-  updateUI();
-  alert("Welcome "+shop+"! Unlocked! Live Sync ON");
-}
-function doLock(){
-  document.getElementById("mainScreen").style.display="none";
-  document.getElementById("lockScreen").style.display="block";
-}
+function doUnlock(){ var shop=document.getElementById("shopInput").value.trim(); var key=document.getElementById("keyInput").value.trim(); var msg=document.getElementById("msg"); if(blockedShops[shop]){ msg.innerText="🚫 This shop is BLOCKED. Contact Kelvin to pay / renew."; alert("🚫 BLOCKED! Contact Kelvin to renew your license."); return; } var allKeys=getAllKeys(); if(allKeys[shop]&&allKeys[shop]===key){ openShop(shop); } else{ msg.innerText="❌ Wrong Shop Name or Key! Contact Kelvin"; alert("Wrong Key! Contact Kelvin"); } }
+function openShop(shop){ currentShop=shop; localChanged=false; document.getElementById("lockScreen").style.display="none"; document.getElementById("mainScreen").style.display="block"; document.getElementById("shopTitle").innerText=shop; setupRealtime(shop); updateUI(); alert("Welcome "+shop+"! Unlocked! Live Sync ON"); }
+function doLock(){ document.getElementById("mainScreen").style.display="none"; document.getElementById("lockScreen").style.display="block"; }
 function showAdminLogin(){ document.getElementById("adminBox").style.display="block"; }
 function hideAdmin(){ document.getElementById("adminBox").style.display="none"; document.getElementById("adminPanel").style.display="none"; }
-function doAdminLogin(){
-  var p = document.getElementById("adminPass").value.trim();
-  if(p===ADMIN_PASS){
-    document.getElementById("adminPanel").style.display="block";
-    document.getElementById("adminMsg").innerText="";
-    renderCustomerList();
-  } else {
-    document.getElementById("adminMsg").innerText="❌ Wrong Admin Password";
-  }
-}
-function renderCustomerList(){
-  var all = getAllKeys();
-  var h = "<h4>All Customers ("+Object.keys(all).length+"):</h4>";
-  for(var s in all){
-    var isBlocked = blockedShops[s] ? " 🚫 BLOCKED" : " ✅ Active";
-    var blockBtn = blockedShops[s] ? '<button class="mini green" onclick="toggleBlock(\''+esc(s)+'\')">UNBLOCK</button>' : '<button class="mini orange" onclick="toggleBlock(\''+esc(s)+'\')">🚫 BLOCK</button>';
-    var waBlockBtn = '<button class="mini red" onclick="sendBlockMsg(\''+esc(s)+'\')">📱 Send Block Msg</button>';
-    var waKeyBtn = '<button class="mini blue" onclick="sendNewKeyMsg(\''+esc(s)+'\')">📱 Send New Key Msg</button>';
-    h+='<div class="item"><b>'+s+'</b>'+isBlocked+'<br><small>Key: '+all[s]+'</small><br><div style="margin-top:6px"><button class="mini blue" onclick="changeKey(\''+esc(s)+'\')">🔑 CHANGE KEY</button>'+blockBtn+'<button class="mini red" onclick="deleteCustomer(\''+esc(s)+'\')">DELETE</button></div><div style="margin-top:4px">'+waBlockBtn+waKeyBtn+'</div></div>';
-  }
-  document.getElementById("customerList").innerHTML=h;
-}
-function addCustomer(){
-  var s = document.getElementById("newShop").value.trim().toUpperCase();
-  var k = document.getElementById("newKey").value.trim();
-  if(!s||!k){ alert("Fill Shop Name and Key"); return; }
-  var all = getAllKeys();
-  if(all[s]){ alert("Shop already exists! Use different name"); return; }
-  customKeys[s]=k;
-  localStorage.setItem("my_customers", JSON.stringify(customKeys));
-  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
-  lastAddedShop = s; lastAddedKey = k;
-  lastMsg = "Hi "+s+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+s+"\n🔑 Key: "+k+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
-  document.getElementById("waPreview").innerText = lastMsg;
-  document.getElementById("waBox").style.display="block";
-  renderCustomerList();
-  alert("✅ Added "+s+"\n\nNow tap 📱 Send on WhatsApp below!");
-  document.getElementById("newShop").value="";
-  document.getElementById("newKey").value="";
-}
-function openWhatsApp(){
-  var url = "https://wa.me/?text=" + encodeURIComponent(lastMsg);
-  window.open(url, "_blank");
-}
-function sendBlockMsg(shop){
-  lastMsg = "Hi "+shop+" 👋\n\nYour Shop System has been BLOCKED 🚫\n\nReason: Payment / Renewal not received.\n\nYour Key will NOT work until you renew.\n\nTo unlock again, please pay and reply here - I will UNBLOCK you immediately.\n\nThank you for understanding.\n- Kelvin";
-  lastAddedShop = shop;
-  document.getElementById("waPreview").innerText = lastMsg;
-  document.getElementById("waBox").style.display="block";
-  document.getElementById("waBox").scrollIntoView({behavior:"smooth"});
-  alert("Block message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it.");
-}
-function sendNewKeyMsg(shop){
-  var all = getAllKeys();
-  var key = all[shop];
-  lastMsg = "Hi "+shop+" 👋\n\nYour Shop Key has been CHANGED 🔑\n\nYour OLD key will NOT work anymore.\n\nHere is your NEW login:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+shop+"\n🔑 NEW Key: "+key+"\n\nOpen the link, type Shop Name + NEW Key, and start selling!\n\nKeep this key safe, don't share it.\n- Kelvin";
-  lastAddedShop = shop; lastAddedKey = key;
-  document.getElementById("waPreview").innerText = lastMsg;
-  document.getElementById("waBox").style.display="block";
-  document.getElementById("waBox").scrollIntoView({behavior:"smooth"});
-  alert("New Key message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it.");
-}
-function changeKey(shop){
-  var all = getAllKeys();
-  var oldKey = all[shop];
-  var newKey = prompt("Change Key for "+shop+"\n\nOld Key: "+oldKey+"\n\nType NEW Key:", "");
-  if(!newKey) return;
-  newKey = newKey.trim();
-  if(!newKey){ alert("Key cannot be empty"); return; }
-  customKeys[shop]=newKey;
-  localStorage.setItem("my_customers", JSON.stringify(customKeys));
-  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
-  sendNewKeyMsg(shop);
-  renderCustomerList();
-  alert("✅ Key changed for "+shop+"\nOld: "+oldKey+"\nNew: "+newKey);
-}
-function deleteCustomer(shop){
-  if(!confirm("DELETE "+shop+"?\n\nThey will lose access completely. Continue?")) return;
-  delete customKeys[shop];
-  delete KEYS[shop];
-  delete blockedShops[shop];
-  localStorage.setItem("my_customers", JSON.stringify(customKeys));
-  localStorage.setItem("my_blocked", JSON.stringify(blockedShops));
-  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
-  if(window.saveBlockedToFirebase) saveBlockedToFirebase();
-  renderCustomerList();
-  alert("Deleted "+shop);
-}
-function toggleBlock(shop){
-  if(blockedShops[shop]){
-    delete blockedShops[shop];
-    alert("✅ UNBLOCKED "+shop+" - they can login again");
-  } else {
-    if(!confirm("BLOCK "+shop+"?\n\nThey will see BLOCKED message and cannot login until you unblock.")) return;
-    blockedShops[shop]=true;
-    sendBlockMsg(shop);
-    alert("🚫 BLOCKED "+shop+"\n\nBlock WhatsApp message is ready above - tap Send to notify them.");
-  }
-  localStorage.setItem("my_blocked", JSON.stringify(blockedShops));
-  if(window.saveBlockedToFirebase) saveBlockedToFirebase();
-  renderCustomerList();
-}
-function showTab(t){
-  ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display = (x===t?"block":"none")});
-  if(t==="report"){document.getElementById("reportBox").innerHTML="<p>Sales: Ksh "+sales+"</p><p>Items: "+items.length+"</p><p>Debts: "+debts.length+"</p>";}
-}
-function save(){
-  localStorage.setItem("my_items",JSON.stringify(items));
-  localStorage.setItem("my_debts",JSON.stringify(debts));
-  localStorage.setItem("my_sales",sales);
-  syncToFirebase();
-}
-function updateUI(){
-  document.getElementById("salesTitle").innerText="Sales Today: Ksh "+sales;
-  var s="";
-  items.forEach(function(it,i){
-    var disabled = it.qty <= 0 ? "disabled" : "";
-    var btnText = it.qty <= 0 ? "OUT OF STOCK" : "SELL CASH";
-    s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" '+disabled+' onclick="sellItem('+i+')">'+btnText+'</button></div>';
-  });
-  document.getElementById("sellList").innerHTML=s||"No items yet. Go to STOCK.";
-  // V7: Stock list with EDIT PRICE / ADD QTY / DELETE
-  var st="";
-  items.forEach(function(it,i){
-    st+='<div class="item"><b>'+it.name+'</b> - Ksh '+it.price+' x '+it.qty+'<br><div style="margin-top:6px"><button class="mini blue" onclick="editPrice('+i+')">✏️ EDIT PRICE</button><button class="mini green" onclick="addQty('+i+')">➕ ADD QTY</button><button class="mini orange" onclick="editQty('+i+')">✏️ SET QTY</button><button class="mini red" onclick="deleteItem('+i+')">🗑️ DELETE</button></div></div>';
-  });
-  document.getElementById("stockList").innerHTML=st;
-  var d="";
-  debts.forEach(function(db,i){d+='<div class="item"><span>'+db.name+' owes Ksh '+db.amount+'</span><button style="width:auto;padding:5px 10px" class="green" onclick="payDebt('+i+')">PAID</button></div>';});
-  document.getElementById("debtList").innerHTML=d;
-}
-function addItem(){
-  var n=document.getElementById("itemName").value.trim();
-  var p=Number(document.getElementById("itemPrice").value);
-  var q=Number(document.getElementById("itemQty").value);
-  if(!n||!p){alert("Fill name and price");return;}
-  if(!q) q=1;
-  var found = items.find(function(x){ return cleanName(x.name) === cleanName(n); });
-  if(found){ found.qty += q; found.price = p; }
-  else { items.push({name:n,price:p,qty:q}); }
-  save(); updateUI(); alert("Added "+n);
-  document.getElementById("itemName").value="";
-  document.getElementById("itemPrice").value="";
-  document.getElementById("itemQty").value="";
-}
-// V7: Edit Price / Qty functions for shopkeeper
-function editPrice(i){
-  var it = items[i];
-  var np = prompt("Change PRICE for "+it.name+"\n\nOld Price: Ksh "+it.price+"\n\nType NEW Price:", it.price);
-  if(!np) return;
-  np = Number(np);
-  if(!np || np<=0){ alert("Enter valid price"); return; }
-  it.price = np; save(); updateUI(); alert("✅ Price changed!\n"+it.name+" is now Ksh "+np);
-}
-function addQty(i){
-  var it = items[i];
-  var aq = prompt("Add QTY for "+it.name+"\n\nCurrent Qty: "+it.qty+"\n\nHow many to ADD?", "5");
-  if(!aq) return;
-  aq = Number(aq);
-  if(!aq){ alert("Enter valid qty"); return; }
-  it.qty += aq; save(); updateUI(); alert("✅ Added "+aq+" to "+it.name+"\nNew Qty: "+it.qty);
-}
-function editQty(i){
-  var it = items[i];
-  var nq = prompt("Set QTY for "+it.name+"\n\nOld Qty: "+it.qty+"\n\nType NEW Total Qty:", it.qty);
-  if(nq===null) return;
-  nq = Number(nq);
-  if(nq<0){ alert("Qty cannot be negative"); return; }
-  it.qty = nq; save(); updateUI(); alert("✅ Qty set!\n"+it.name+" now has "+nq);
-}
-function deleteItem(i){
-  if(!confirm("Delete "+items[i].name+"?")) return;
-  items.splice(i,1); save(); updateUI();
-}
-function sellItem(i){
-  if(items[i].qty<=0){alert("Out of stock");return;}
-  items[i].qty--; sales+=items[i].price; save(); updateUI(); alert("Sold "+items[i].name+" for Ksh "+items[i].price);
-}
-function addDebt(){
-  var n=document.getElementById("debtName").value.trim();
-  var a=Number(document.getElementById("debtAmount").value);
-  if(!n||!a){alert("Fill name and amount");return;}
-  debts.push({name:n,amount:a}); save(); updateUI(); alert("Debt added");
-}
-function payDebt(i){debts.splice(i,1);save();updateUI();}
-function clearAll(){if(confirm("Clear all? This clears for BOTH phones.")){items=[];debts=[];sales=0;save();updateUI();}}
+function doAdminLogin(){ var p=document.getElementById("adminPass").value.trim(); if(p===ADMIN_PASS){ document.getElementById("adminPanel").style.display="block"; document.getElementById("adminMsg").innerText=""; renderCustomerList(); } else{ document.getElementById("adminMsg").innerText="❌ Wrong Admin Password"; } }
+function renderCustomerList(){ var all=getAllKeys(); var h="<h4>All Customers ("+Object.keys(all).length+"):</h4>"; for(var s in all){ var isBlocked=blockedShops[s]?" 🚫 BLOCKED":" ✅ Active"; var blockBtn=blockedShops[s]?'<button class="mini green" onclick="toggleBlock(\''+esc(s)+'\')">UNBLOCK</button>':'<button class="mini orange" onclick="toggleBlock(\''+esc(s)+'\')">🚫 BLOCK</button>'; var waBlockBtn='<button class="mini red" onclick="sendBlockMsg(\''+esc(s)+'\')">📱 Send Block Msg</button>'; var waKeyBtn='<button class="mini blue" onclick="sendNewKeyMsg(\''+esc(s)+'\')">📱 Send New Key Msg</button>'; h+='<div class="item"><b>'+s+'</b>'+isBlocked+'<br><small>Key: '+all[s]+'</small><br><div style="margin-top:6px"><button class="mini blue" onclick="changeKey(\''+esc(s)+'\')">🔑 CHANGE KEY</button>'+blockBtn+'<button class="mini red" onclick="deleteCustomer(\''+esc(s)+'\')">DELETE</button></div><div style="margin-top:4px">'+waBlockBtn+waKeyBtn+'</div></div>'; } document.getElementById("customerList").innerHTML=h; }
+function addCustomer(){ var s=document.getElementById("newShop").value.trim().toUpperCase(); var k=document.getElementById("newKey").value.trim(); if(!s||!k){alert("Fill Shop Name and Key");return;} var all=getAllKeys(); if(all[s]){alert("Shop already exists! Use different name");return;} customKeys[s]=k; localStorage.setItem("my_customers",JSON.stringify(customKeys)); if(window.saveCustomersToFirebase) saveCustomersToFirebase(); lastAddedShop=s; lastAddedKey=k; lastMsg="Hi "+s+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+s+"\n🔑 Key: "+k+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here."; document.getElementById("waPreview").innerText=lastMsg; document.getElementById("waBox").style.display="block"; renderCustomerList(); alert("✅ Added "+s+"\n\nNow tap 📱 Send on WhatsApp below!"); document.getElementById("newShop").value=""; document.getElementById("newKey").value=""; }
+function openWhatsApp(){ var url="https://wa.me/?text="+encodeURIComponent(lastMsg); window.open(url,"_blank"); }
+function sendBlockMsg(shop){ lastMsg="Hi "+shop+" 👋\n\nYour Shop System has been BLOCKED 🚫\n\nReason: Payment / Renewal not received.\n\nYour Key will NOT work until you renew.\n\nTo unlock again, please pay and reply here - I will UNBLOCK you immediately.\n\nThank you for understanding.\n- Kelvin"; lastAddedShop=shop; document.getElementById("waPreview").innerText=lastMsg; document.getElementById("waBox").style.display="block"; document.getElementById("waBox").scrollIntoView({behavior:"smooth"}); alert("Block message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it."); }
+function sendNewKeyMsg(shop){ var all=getAllKeys(); var key=all[shop]; lastMsg="Hi "+shop+" 👋\n\nYour Shop Key has been CHANGED 🔑\n\nYour OLD key will NOT work anymore.\n\nHere is your NEW login:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+shop+"\n🔑 NEW Key: "+key+"\n\nOpen the link, type Shop Name + NEW Key, and start selling!\n\nKeep this key safe, don't share it.\n- Kelvin"; lastAddedShop=shop; lastAddedKey=key; document.getElementById("waPreview").innerText=lastMsg; document.getElementById("waBox").style.display="block"; document.getElementById("waBox").scrollIntoView({behavior:"smooth"}); alert("New Key message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it."); }
+function changeKey(shop){ var all=getAllKeys(); var oldKey=all[shop]; var newKey=prompt("Change Key for "+shop+"\n\nOld Key: "+oldKey+"\n\nType NEW Key:",""); if(!newKey) return; newKey=newKey.trim(); if(!newKey){alert("Key cannot be empty");return;} customKeys[shop]=newKey; localStorage.setItem("my_customers",JSON.stringify(customKeys)); if(window.saveCustomersToFirebase) saveCustomersToFirebase(); sendNewKeyMsg(shop); renderCustomerList(); alert("✅ Key changed for "+shop+"\nOld: "+oldKey+"\nNew: "+newKey); }
+function deleteCustomer(shop){ if(!confirm("DELETE "+shop+"?\n\nThey will lose access completely. Continue?")) return; delete customKeys[shop]; delete KEYS[shop]; delete blockedShops[shop]; localStorage.setItem("my_customers",JSON.stringify(customKeys)); localStorage.setItem("my_blocked",JSON.stringify(blockedShops)); if(window.saveCustomersToFirebase) saveCustomersToFirebase(); if(window.saveBlockedToFirebase) saveBlockedToFirebase(); renderCustomerList(); alert("Deleted "+shop); }
+function toggleBlock(shop){ if(blockedShops[shop]){ delete blockedShops[shop]; alert("✅ UNBLOCKED "+shop+" - they can login again"); } else{ if(!confirm("BLOCK "+shop+"?\n\nThey will see BLOCKED message and cannot login until you unblock.")) return; blockedShops[shop]=true; sendBlockMsg(shop); alert("🚫 BLOCKED "+shop+"\n\nBlock WhatsApp message is ready above - tap Send to notify them."); } localStorage.setItem("my_blocked",JSON.stringify(blockedShops)); if(window.saveBlockedToFirebase) saveBlockedToFirebase(); renderCustomerList(); }
+function showTab(t){ ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display=(x===t?"block":"none")}); if(t==="report"){document.getElementById("reportBox").innerHTML="<p>Sales: Ksh "+sales+"</p><p>Items: "+items.length+"</p><p>Debts: "+debts.length+"</p>";} }
+function save(){ localChanged=true; localStorage.setItem("my_items",JSON.stringify(items)); localStorage.setItem("my_debts",JSON.stringify(debts)); localStorage.setItem("my_sales",sales); syncToFirebase(); }
+function updateUI(){ document.getElementById("salesTitle").innerText="Sales Today: Ksh "+sales; var s=""; items.forEach(function(it,i){ var disabled=it.qty<=0?"disabled":""; var btnText=it.qty<=0?"OUT OF STOCK":"SELL CASH"; s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" '+disabled+' onclick="sellItem('+i+')">'+btnText+'</button></div>'; }); document.getElementById("sellList").innerHTML=s||"No items yet. Go to STOCK."; var st=""; items.forEach(function(it,i){ st+='<div class="item"><b>'+it.name+'</b> - Ksh '+it.price+' x '+it.qty+'<br><div style="margin-top:6px"><button class="mini blue" onclick="editPrice('+i+')">✏️ EDIT PRICE</button><button class="mini green" onclick="addQty('+i+')">➕ ADD QTY</button><button class="mini orange" onclick="editQty('+i+')">✏️ SET QTY</button><button class="mini red" onclick="deleteItem('+i+')">🗑️ DELETE</button></div></div>'; }); document.getElementById("stockList").innerHTML=st||"<p class='small'>No items yet. Add one above.</p>"; var sc=document.getElementById("stockCount"); if(sc) sc.innerText = items.length>0 ? "📦 You have "+items.length+" item(s) in stock - scroll to see them below" : ""; var d=""; debts.forEach(function(db,i){d+='<div class="item"><span>'+db.name+' owes Ksh '+db.amount+'</span><button style="width:auto;padding:5px 10px" class="green" onclick="payDebt('+i+')">PAID</button></div>';}); document.getElementById("debtList").innerHTML=d; }
+function addItem(){ var n=document.getElementById("itemName").value.trim(); var p=Number(document.getElementById("itemPrice").value); var q=Number(document.getElementById("itemQty").value); if(!n||!p){alert("Fill name and price");return;} if(!q) q=1; var found=items.find(function(x){return cleanName(x.name)===cleanName(n);}); if(found){found.qty+=q; found.price=p;} else{items.push({name:n,price:p,qty:q});} save(); updateUI(); alert("✅ Added "+n+" - Ksh "+p+" x "+q+"\n\nScroll DOWN to see it in the list below!"); document.getElementById("itemName").value=""; document.getElementById("itemPrice").value=""; document.getElementById("itemQty").value=""; document.getElementById("stockList").scrollIntoView({behavior:"smooth"}); }
+function editPrice(i){ var it=items[i]; var np=prompt("Change PRICE for "+it.name+"\n\nOld Price: Ksh "+it.price+"\n\nType NEW Price:",it.price); if(!np) return; np=Number(np); if(!np||np<=0){alert("Enter valid price");return;} it.price=np; save(); updateUI(); alert("✅ Price changed!\n"+it.name+" is now Ksh "+np); }
+function addQty(i){ var it=items[i]; var aq=prompt("Add QTY for "+it.name+"\n\nCurrent Qty: "+it.qty+"\n\nHow many to ADD?","5"); if(!aq) return; aq=Number(aq); if(!aq){alert("Enter valid qty");return;} it.qty+=aq; save(); updateUI(); alert("✅ Added "+aq+" to "+it.name+"\nNew Qty: "+it.qty); }
+function editQty(i){ var it=items[i]; var nq=prompt("Set QTY for "+it.name+"\n\nOld Qty: "+it.qty+"\n\nType NEW Total Qty:",it.qty); if(nq===null) return; nq=Number(nq); if(nq<0){alert("Qty cannot be negative");return;} it.qty=nq; save(); updateUI(); alert("✅ Qty set!\n"+it.name+" now has "+nq); }
+function deleteItem(i){ if(!confirm("Delete "+items[i].name+"?")) return; items.splice(i,1); save(); updateUI(); }
+function sellItem(i){ if(items[i].qty<=0){alert("Out of stock");return;} items[i].qty--; sales+=items[i].price; save(); updateUI(); alert("Sold "+items[i].name+" for Ksh "+items[i].price); }
+function addDebt(){ var n=document.getElementById("debtName").value.trim(); var a=Number(document.getElementById("debtAmount").value); if(!n||!a){alert("Fill name and amount");return;} debts.push({name:n,amount:a}); save(); updateUI(); alert("Debt added"); }
+function payDebt(i){ debts.splice(i,1); save(); updateUI(); }
+function clearAll(){ if(confirm("Clear all? This clears for BOTH phones.")){ items=[]; debts=[]; sales=0; save(); updateUI(); } }
 </script>
-
 <script>
-const firebaseConfig = {
-  apiKey: "AIzaSyCyKuFAtuhFUk0FGTFwrcm7KP9MjlEOQ0A",
-  authDomain: "shop-system-5f90b.firebaseapp.com",
-  databaseURL: "https://shop-system-5f90b-default-rtdb.firebaseio.com",
-  projectId: "shop-system-5f90b",
-  storageBucket: "shop-system-5f90b.firebasestorage.app",
-  messagingSenderId: "97612980520",
-  appId: "1:97612980520:web:ffd76e37d29c2230f1301d",
-  measurementId: "G-B7NK8GNXRM"
-};
+const firebaseConfig = { apiKey: "AIzaSyCyKuFAtuhFUk0FGTFwrcm7KP9MjlEOQ0A", authDomain: "shop-system-5f90b.firebaseapp.com", databaseURL: "https://shop-system-5f90b-default-rtdb.firebaseio.com", projectId: "shop-system-5f90b", storageBucket: "shop-system-5f90b.firebasestorage.app", messagingSenderId: "97612980520", appId: "1:97612980520:web:ffd76e37d29c2230f1301d", measurementId: "G-B7NK8GNXRM" };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-let dbRef = null;
-let ignoreNextFirebase = false;
-let firebaseReady = false;
+let dbRef = null; let ignoreNextFirebase = false; let firebaseReady = false;
 function shopKey(shop){ return shop.trim().toUpperCase().replace(/[^A-Z0-9]/g,"_"); }
-db.ref('customers').once('value').then((snap)=>{
-  var data = snap.val();
-  if(data){
-    for(var k in data){ if(!KEYS[k]) customKeys[k]=data[k]; }
-    localStorage.setItem("my_customers", JSON.stringify(customKeys));
-  }
-});
-db.ref('blocked').once('value').then((snap)=>{
-  var data = snap.val();
-  if(data){ blockedShops = data; localStorage.setItem("my_blocked", JSON.stringify(blockedShops)); }
-});
+db.ref('customers').once('value').then((snap)=>{ var data=snap.val(); if(data){ for(var k in data){ if(!KEYS[k]) customKeys[k]=data[k]; } localStorage.setItem("my_customers",JSON.stringify(customKeys)); } });
+db.ref('blocked').once('value').then((snap)=>{ var data=snap.val(); if(data){ blockedShops=data; localStorage.setItem("my_blocked",JSON.stringify(blockedShops)); } });
 function saveCustomersToFirebase(){ db.ref('customers').set(customKeys).catch(()=>{}); }
 function saveBlockedToFirebase(){ db.ref('blocked').set(blockedShops).catch(()=>{}); }
 function setupRealtime(shop){
-  if(dbRef){ try{ dbRef.off(); }catch(e){} }
-  firebaseReady = false;
-  var key = shopKey(shop);
-  dbRef = db.ref('shops/' + key);
-  dbRef.once('value').then((snap) => {
-    const data = snap.val();
+  if(dbRef){ try{dbRef.off();}catch(e){} }
+  firebaseReady=false; var key=shopKey(shop); dbRef=db.ref('shops/'+key);
+  dbRef.once('value').then((snap)=>{
+    const data=snap.val();
+    if(localChanged){ syncToFirebase(true); firebaseReady=true; document.getElementById("liveStatus").innerText="● LIVE - Synced for "+shop; return; }
     if(data && data.my_items){
-      try{
-        items = JSON.parse(data.my_items);
-        debts = JSON.parse(data.my_debts||"[]");
-        sales = Number(data.my_sales||0);
-        localStorage.setItem("my_items", data.my_items);
-        localStorage.setItem("my_debts", data.my_debts||"[]");
-        localStorage.setItem("my_sales", sales);
-        updateUI();
-      }catch(e){}
-    } else {
-      syncToFirebase(true);
-    }
-    firebaseReady = true;
-    document.getElementById("liveStatus").innerText = "● LIVE - Synced for " + shop;
+      try{ items=JSON.parse(data.my_items); debts=JSON.parse(data.my_debts||"[]"); sales=Number(data.my_sales||0); localStorage.setItem("my_items",data.my_items); localStorage.setItem("my_debts",data.my_debts||"[]"); localStorage.setItem("my_sales",sales); updateUI(); }catch(e){}
+    } else { syncToFirebase(true); }
+    firebaseReady=true; document.getElementById("liveStatus").innerText="● LIVE - Synced for "+shop;
   });
-  dbRef.on('value', (snap) => {
+  dbRef.on('value',(snap)=>{
     if(!firebaseReady) return;
-    if(ignoreNextFirebase){ ignoreNextFirebase = false; return; }
-    const data = snap.val();
-    if(!data || !data.my_items) return;
-    if(data.my_items !== localStorage.getItem("my_items") || String(data.my_sales) !== String(localStorage.getItem("my_sales"))){
-      try{
-        items = JSON.parse(data.my_items);
-        debts = JSON.parse(data.my_debts||"[]");
-        sales = Number(data.my_sales||0);
-        localStorage.setItem("my_items", data.my_items);
-        localStorage.setItem("my_debts", data.my_debts||"[]");
-        localStorage.setItem("my_sales", sales);
-        updateUI();
-        var st = document.getElementById("liveStatus");
-        if(st) st.innerText = "● LIVE - Updated from other phone • " + new Date().to
+    if(ignoreNextFirebase){ ignoreNextFirebase=false; return; }
+    if(localChanged){ localChanged=false; return; }
+    const data=snap.val(); if(!data||!data.my_items) return;
+    if(data.my_items!==localStorage.getItem("my_items")||String(data.my_sales)!==String(localStorage.getItem("my_sales"))){
+      try{ items=JSON.parse(data.my_items); debts=JSON.parse(data.my_debts||"[]"); sales=Number(data.my_sales||0); localStorage.setItem("my_items",data.my_items); localStorage.setItem("my_debts",data.my_debts||"[]"); localStorage.setItem("my_sales",sales); updateUI(); var st=document.getElementById("liveStatus"); if(st) st.innerText="● LIVE - Updated from other phone • "+new Date().toLocaleTimeString(); }catch(e){}
+    }
+  });
+}
+function syncToFirebase(force){ if(!dbRef) return; if(!firebaseReady&&!force) return; ignoreNextFirebase=true; dbRef.set({ my_items: JSON.stringify(items), my_debts: JSON.stringify(debts), my_sales: String(sales), 
