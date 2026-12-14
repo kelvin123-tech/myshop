@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html>
 <head>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
   <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -125,5 +127,57 @@ function addDebt(){
 function payDebt(i){debts.splice(i,1);save();updateUI();}
 function clearAll(){if(confirm("Clear all?")){items=[];debts=[];sales=0;save();updateUI();}}
 </script>
+  <script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCyKuFAtuhFUk0FGTFwrcm7KP9MjlEOQ0A",
+  authDomain: "shop-system-5f90b.firebaseapp.com",
+  databaseURL: "https://shop-system-5f90b-default-rtdb.firebaseio.com",
+  projectId: "shop-system-5f90b",
+  storageBucket: "shop-system-5f90b.firebasestorage.app",
+  messagingSenderId: "97612980520",
+  appId: "1:97612980520:web:ffd76e37d29c2230f1301d",
+  measurementId: "G-B7NK8GNXRM"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const dbRef = db.ref('myshop_data');
+let isLoadingFromFirebase = false;
+let hasLoadedOnce = false;
+dbRef.once('value').then((snap) => {
+  const data = snap.val();
+  if(data){
+    isLoadingFromFirebase = true;
+    for(let k in data){ localStorage.setItem(k, data[k]); }
+    isLoadingFromFirebase = false;
+    hasLoadedOnce = true;
+    location.reload();
+  } else {
+    hasLoadedOnce = true;
+  }
+});
+dbRef.on('value', (snap) => {
+  if(!hasLoadedOnce) return;
+  const data = snap.val();
+  if(!data) return;
+  let changed = false;
+  for(let k in data){
+    if(localStorage.getItem(k) !== data[k]){ changed = true; }
+  }
+  if(changed){
+    isLoadingFromFirebase = true;
+    for(let k in data){ localStorage.setItem(k, data[k]); }
+    isLoadingFromFirebase = false;
+    location.reload();
+  }
+});
+const oldSet = localStorage.setItem.bind(localStorage);
+localStorage.setItem = function(k,v){
+  oldSet(k,v);
+  if(isLoadingFromFirebase) return;
+  let all = {};
+  for(let i=0;i<localStorage.length;i++){ let key=localStorage.key(i); all[key]=localStorage.getItem(key); }
+  dbRef.set(all);
+};
+  </script>
 </body>
   </html>
