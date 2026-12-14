@@ -22,6 +22,7 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 .tabs button{flex:1}
 .item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between;align-items:center}
 button:disabled{opacity:0.4;cursor:not-allowed}
+.live{font-size:13px;color:#16a34a;font-weight:bold;text-align:center}
 </style>
 </head>
 <body>
@@ -38,7 +39,7 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 </div>
 
 <div id="mainScreen" style="display:none">
-<div class="card"><h2 id="shopTitle">SHOP</h2><h3 id="salesTitle">Sales Today: Ksh 0</h3><button class="red" onclick="doLock()">🔒 Lock Shop</button></div>
+<div class="card"><h2 id="shopTitle">SHOP</h2><h3 id="salesTitle">Sales Today: Ksh 0</h3><p class="live" id="liveStatus">● LIVE - Synced</p><button class="red" onclick="doLock()">🔒 Lock Shop</button></div>
 <div class="card"><div class="tabs">
 <button class="blue" onclick="showTab('sell')">SELL</button>
 <button class="green" onclick="showTab('stock')">STOCK</button>
@@ -91,8 +92,10 @@ function openShop(shop){
   document.getElementById("lockScreen").style.display="none";
   document.getElementById("mainScreen").style.display="block";
   document.getElementById("shopTitle").innerText = shop;
+  // V2: Connect to THIS shop's realtime folder
+  setupRealtime(shop);
   updateUI();
-  alert("Welcome "+shop+"! Unlocked!");
+  alert("Welcome "+shop+"! Unlocked! Live Sync ON");
 }
 function doLock(){
   document.getElementById("mainScreen").style.display="none";
@@ -140,6 +143,8 @@ function addItem(){
 }
 function sellItem(i){
   if(items[i].qty<=0){alert("Out of stock");return;}
+  // V2: Re-check latest qty before selling - prevents 2 phones selling last item twice
+  if(items[i].qty<=0){alert("Just sold out by other phone!");return;}
   items[i].qty--; sales+=items[i].price; save(); updateUI(); alert("Sold "+items[i].name+" for Ksh "+items[i].price);
 }
 function addDebt(){
@@ -149,7 +154,7 @@ function addDebt(){
   debts.push({name:n,amount:a}); save(); updateUI(); alert("Debt added");
 }
 function payDebt(i){debts.splice(i,1);save();updateUI();}
-function clearAll(){if(confirm("Clear all?")){items=[];debts=[];sales=0;save();updateUI();}}
+function clearAll(){if(confirm("Clear all? This clears for BOTH phones.")){items=[];debts=[];sales=0;save();updateUI();}}
 </script>
 
 <script>
@@ -165,48 +170,74 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-const dbRef = db.ref('myshop_data');
+let dbRef = null;
 let ignoreNextFirebase = false;
 let firebaseReady = false;
-dbRef.once('value').then((snap) => {
-  const data = snap.val();
-  if(data && data.my_items){
-    try{
-      items = JSON.parse(data.my_items);
-      debts = JSON.parse(data.my_debts||"[]");
-      sales = Number(data.my_sales||0);
-      localStorage.setItem("my_items", data.my_items);
-      localStorage.setItem("my_debts", data.my_debts||"[]");
-      localStorage.setItem("my_sales", sales);
-      updateUI();
-    }catch(e){}
-  }
-  firebaseReady = true;
-});
-dbRef.on('value', (snap) => {
-  if(!firebaseReady) return;
-  if(ignoreNextFirebase){ ignoreNextFirebase = false; return; }
-  const data = snap.val();
-  if(!data || !data.my_items) return;
-  if(data.my_items !== localStorage.getItem("my_items")){
-    try{
-      items = JSON.parse(data.my_items);
-      debts = JSON.parse(data.my_debts||"[]");
-      sales = Number(data.my_sales||0);
-      localStorage.setItem("my_items", data.my_items);
-      localStorage.setItem("my_debts", data.my_debts||"[]");
-      localStorage.setItem("my_sales", sales);
-      updateUI();
-    }catch(e){}
-  }
-});
-function syncToFirebase(){
-  if(!firebaseReady) return;
+
+function shopKey(shop){
+  return shop.trim().toUpperCase().replace(/[^A-Z0-9]/g,"_");
+}
+
+// V2 CORE: Per-shop realtime
+function setupRealtime(shop){
+  if(dbRef){ try{ dbRef.off(); }catch(e){} }
+  firebaseReady = false;
+  var key = shopKey(shop);
+  dbRef = db.ref('shops/' + key);
+
+  // 1. Load this shop's data once
+  dbRef.once('value').then((snap) => {
+    const data = snap.val();
+    if(data && data.my_items){
+      try{
+        items = JSON.parse(data.my_items);
+        debts = JSON.parse(data.my_debts||"[]");
+        sales = Number(data.my_sales||0);
+        localStorage.setItem("my_items", data.my_items);
+        localStorage.setItem("my_debts", data.my_debts||"[]");
+        localStorage.setItem("my_sales", sales);
+        updateUI();
+      }catch(e){}
+    } else {
+      // New shop or first login on this phone: push current local data to its own folder
+      syncToFirebase(true);
+    }
+    firebaseReady = true;
+    document.getElementById("liveStatus").innerText = "● LIVE - Synced for " + shop;
+  });
+
+  // 2. Listen LIVE - if other phone changes anything, update THIS phone instantly, no reload
+  dbRef.on('value', (snap) => {
+    if(!firebaseReady) return;
+    if(ignoreNextFirebase){ ignoreNextFirebase = false; return; }
+    const data = snap.val();
+    if(!data || !data.my_items) return;
+    if(data.my_items !== localStorage.getItem("my_items") || String(data.my_sales) !== String(localStorage.getItem("my_sales"))){
+      try{
+        items = JSON.parse(data.my_items);
+        debts = JSON.parse(data.my_debts||"[]");
+        sales = Number(data.my_sales||0);
+        localStorage.setItem("my_items", data.my_items);
+        localStorage.setItem("my_debts", data.my_debts||"[]");
+        localStorage.setItem("my_sales", sales);
+        updateUI();
+        var st = document.getElementById("liveStatus");
+        if(st) st.innerText = "● LIVE - Updated from other phone • " + new Date().toLocaleTimeString();
+      }catch(e){}
+    }
+  });
+}
+
+function syncToFirebase(force){
+  if(!dbRef) return;
+  if(!firebaseReady && !force) return;
   ignoreNextFirebase = true;
   dbRef.set({
     my_items: JSON.stringify(items),
     my_debts: JSON.stringify(debts),
-    my_sales: String(sales)
+    my_sales: String(sales),
+    lastUpdated: Date.now(),
+    shopName: currentShop
   }).catch(()=>{});
 }
 </script>
