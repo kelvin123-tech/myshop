@@ -21,7 +21,7 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 .purple{background:#7c3aed;color:white}
 .tabs{display:flex;gap:5px}
 .tabs button{flex:1}
-.item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between;align-items:center}
+.item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0}
 button:disabled{opacity:0.4;cursor:not-allowed}
 .live{font-size:13px;color:#16a34a;font-weight:bold;text-align:center}
 .small{font-size:13px;color:#666;text-align:center}
@@ -40,7 +40,7 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <p id="msg" style="color:red;text-align:center;font-weight:bold"></p>
 <p style="text-align:center">Don't have key? Contact owner on WhatsApp to buy.</p>
 <hr>
-<button class="purple" onclick="showAdminLogin()">👑 ADMIN - Add New Customer</button>
+<button class="purple" onclick="showAdminLogin()">👑 ADMIN - Manage Customers</button>
 <div id="adminBox" style="display:none">
 <p class="small">Admin only. Customers should NOT see this.</p>
 <input id="adminPass" type="password" placeholder="Admin Password">
@@ -51,12 +51,13 @@ button:disabled{opacity:0.4;cursor:not-allowed}
 <input id="newShop" placeholder="New Shop Name e.g KIMANI SHOP">
 <input id="newKey" placeholder="New Key e.g KIMANI-2026-003">
 <button class="green" onclick="addCustomer()">✅ ADD CUSTOMER</button>
+
 <div id="waBox" style="display:none" class="card">
-<p><b>✅ Customer Added! Send them this:</b></p>
+<p><b>✅ Message Ready! Send it:</b></p>
 <p id="waPreview" class="small" style="text-align:left;background:#f0fdf4;padding:10px;border-radius:10px"></p>
 <button class="green" onclick="openWhatsApp()">📱 Send on WhatsApp</button>
-<p class="small">Tap it, pick their contact, tap Send. Done.</p>
 </div>
+
 <div id="customerList"></div>
 <button class="gray" onclick="hideAdmin()">Close Admin</button>
 </div>
@@ -92,10 +93,10 @@ var KEYS = {
   "KELVIN TECH SHOP":"KELVIN84",
 };
 var customKeys = JSON.parse(localStorage.getItem("my_customers")||"{}");
-// V4: Blocked shops - cannot login even with correct key
 var blockedShops = JSON.parse(localStorage.getItem("my_blocked")||"{}");
 var lastAddedShop = "";
 var lastAddedKey = "";
+var lastMsg = "";
 function getAllKeys(){
   var all = {};
   for(var k in KEYS) all[k]=KEYS[k];
@@ -117,11 +118,11 @@ function cleanName(n){ return n.trim().toLowerCase(); }
   });
   items = cleaned;
 })();
+function esc(s){ return s.replace(/'/g,"\\'"); }
 function doUnlock(){
   var shop = document.getElementById("shopInput").value.trim();
   var key = document.getElementById("keyInput").value.trim();
   var msg = document.getElementById("msg");
-  // V4: Block check first
   if(blockedShops[shop]){
     msg.innerText = "🚫 This shop is BLOCKED. Contact Kelvin to pay / renew.";
     alert("🚫 BLOCKED! Contact Kelvin to renew your license.");
@@ -161,8 +162,11 @@ function renderCustomerList(){
   var h = "<h4>All Customers ("+Object.keys(all).length+"):</h4>";
   for(var s in all){
     var isBlocked = blockedShops[s] ? " 🚫 BLOCKED" : " ✅ Active";
-    var blockBtn = blockedShops[s] ? '<button class="mini green" onclick="toggleBlock(\''+s.replace(/'/g,"\\'")+'\')">UNBLOCK</button>' : '<button class="mini orange" onclick="toggleBlock(\''+s.replace(/'/g,"\\'")+'\')">BLOCK</button>';
-    h+='<div class="item"><span><b>'+s+'</b>'+isBlocked+'<br><small>Key: '+all[s]+'</small></span><span>'+blockBtn+'<button class="mini red" onclick="deleteCustomer(\''+s.replace(/'/g,"\\'")+'\')">DELETE</button></span></div>';
+    var blockBtn = blockedShops[s] ? '<button class="mini green" onclick="toggleBlock(\''+esc(s)+'\')">UNBLOCK</button>' : '<button class="mini orange" onclick="toggleBlock(\''+esc(s)+'\')">🚫 BLOCK</button>';
+    // V6: WhatsApp buttons inside dashboard
+    var waBlockBtn = '<button class="mini red" onclick="sendBlockMsg(\''+esc(s)+'\')">📱 Send Block Msg</button>';
+    var waKeyBtn = '<button class="mini blue" onclick="sendNewKeyMsg(\''+esc(s)+'\')">📱 Send New Key Msg</button>';
+    h+='<div class="item"><b>'+s+'</b>'+isBlocked+'<br><small>Key: '+all[s]+'</small><br><div style="margin-top:6px"><button class="mini blue" onclick="changeKey(\''+esc(s)+'\')">🔑 CHANGE KEY</button>'+blockBtn+'<button class="mini red" onclick="deleteCustomer(\''+esc(s)+'\')">DELETE</button></div><div style="margin-top:4px">'+waBlockBtn+waKeyBtn+'</div></div>';
   }
   document.getElementById("customerList").innerHTML=h;
 }
@@ -175,10 +179,9 @@ function addCustomer(){
   customKeys[s]=k;
   localStorage.setItem("my_customers", JSON.stringify(customKeys));
   if(window.saveCustomersToFirebase) saveCustomersToFirebase();
-  // V4: Prepare WhatsApp message
   lastAddedShop = s; lastAddedKey = k;
-  var msgText = "Hi "+s+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+s+"\n🔑 Key: "+k+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
-  document.getElementById("waPreview").innerText = msgText;
+  lastMsg = "Hi "+s+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+s+"\n🔑 Key: "+k+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
+  document.getElementById("waPreview").innerText = lastMsg;
   document.getElementById("waBox").style.display="block";
   renderCustomerList();
   alert("✅ Added "+s+"\n\nNow tap 📱 Send on WhatsApp below!");
@@ -186,13 +189,46 @@ function addCustomer(){
   document.getElementById("newKey").value="";
 }
 function openWhatsApp(){
-  var msgText = "Hi "+lastAddedShop+"! 👋 Welcome to Kelvin Shop System! 🛒\n\nYour shop is ready:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+lastAddedShop+"\n🔑 Key: "+lastAddedKey+"\n\nOpen the link, type your Shop Name + Key, and start selling!\n\nQuestions? Reply here.";
-  var url = "https://wa.me/?text=" + encodeURIComponent(msgText);
+  var url = "https://wa.me/?text=" + encodeURIComponent(lastMsg);
   window.open(url, "_blank");
 }
-// V4: Delete & Block
+// V6: Send Block Message from Dashboard
+function sendBlockMsg(shop){
+  lastMsg = "Hi "+shop+" 👋\n\nYour Shop System has been BLOCKED 🚫\n\nReason: Payment / Renewal not received.\n\nYour Key will NOT work until you renew.\n\nTo unlock again, please pay and reply here - I will UNBLOCK you immediately.\n\nThank you for understanding.\n- Kelvin";
+  lastAddedShop = shop;
+  document.getElementById("waPreview").innerText = lastMsg;
+  document.getElementById("waBox").style.display="block";
+  document.getElementById("waBox").scrollIntoView({behavior:"smooth"});
+  alert("Block message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it.");
+}
+// V6: Send New Key Message from Dashboard
+function sendNewKeyMsg(shop){
+  var all = getAllKeys();
+  var key = all[shop];
+  lastMsg = "Hi "+shop+" 👋\n\nYour Shop Key has been CHANGED 🔑\n\nYour OLD key will NOT work anymore.\n\nHere is your NEW login:\n🔗 Link: https://kelvin123-tech.github.io/myshop/\n🏪 Shop Name: "+shop+"\n🔑 NEW Key: "+key+"\n\nOpen the link, type Shop Name + NEW Key, and start selling!\n\nKeep this key safe, don't share it.\n- Kelvin";
+  lastAddedShop = shop; lastAddedKey = key;
+  document.getElementById("waPreview").innerText = lastMsg;
+  document.getElementById("waBox").style.display="block";
+  document.getElementById("waBox").scrollIntoView({behavior:"smooth"});
+  alert("New Key message ready for "+shop+"!\nTap 📱 Send on WhatsApp to send it.");
+}
+function changeKey(shop){
+  var all = getAllKeys();
+  var oldKey = all[shop];
+  var newKey = prompt("Change Key for "+shop+"\n\nOld Key: "+oldKey+"\n\nType NEW Key:", "");
+  if(!newKey) return;
+  newKey = newKey.trim();
+  if(!newKey){ alert("Key cannot be empty"); return; }
+  customKeys[shop]=newKey;
+  localStorage.setItem("my_customers", JSON.stringify(customKeys));
+  if(window.saveCustomersToFirebase) saveCustomersToFirebase();
+  // Auto-prepare WhatsApp message
+  sendNewKeyMsg(shop);
+  renderCustomerList();
+  alert("✅ Key changed for "+shop+"\nOld: "+oldKey+"\nNew: "+newKey);
+}
 function deleteCustomer(shop){
-  if(!confirm("DELETE "+shop+"?\n\nThey will lose access completely. Their stock/sales data will stay in Firebase but they can't login. Continue?")) return;
+  if(!confirm("DELETE "+shop+"?\n\nThey will lose access completely. Continue?")) return;
   delete customKeys[shop];
   delete KEYS[shop];
   delete blockedShops[shop];
@@ -210,7 +246,9 @@ function toggleBlock(shop){
   } else {
     if(!confirm("BLOCK "+shop+"?\n\nThey will see BLOCKED message and cannot login until you unblock.")) return;
     blockedShops[shop]=true;
-    alert("🚫 BLOCKED "+shop);
+    // Auto-prepare block message
+    sendBlockMsg(shop);
+    alert("🚫 BLOCKED "+shop+"\n\nBlock WhatsApp message is ready above - tap Send to notify them.");
   }
   localStorage.setItem("my_blocked", JSON.stringify(blockedShops));
   if(window.saveBlockedToFirebase) saveBlockedToFirebase();
