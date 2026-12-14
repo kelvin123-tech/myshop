@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-  <link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shop System</title>
@@ -20,7 +20,8 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 .gray{background:#e5e7eb}
 .tabs{display:flex;gap:5px}
 .tabs button{flex:1}
-.item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between}
+.item{background:#f9fafb;padding:10px;border-radius:10px;margin:5px 0;display:flex;justify-content:space-between;align-items:center}
+button:disabled{opacity:0.4;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -29,8 +30,8 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 <div id="lockScreen" class="card">
 <h2 style="text-align:center">🔒 Enter License Key</h2>
 <p style="text-align:center">This system is licensed to ONE shop only.</p>
-<input id="shopInput" placeholder="Your Shop Name" value="TEST SHOP">
-<input id="keyInput" placeholder="License Key" value="TEST-123">
+<input id="shopInput" placeholder="Your Shop Name">
+<input id="keyInput" placeholder="License Key">
 <button class="green" onclick="doUnlock()">🔓 UNLOCK MY SHOP</button>
 <p id="msg" style="color:red;text-align:center;font-weight:bold"></p>
 <p style="text-align:center">Don't have key? Contact owner on WhatsApp to buy.</p>
@@ -44,7 +45,6 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 <button class="orange" onclick="showTab('debt')">DEBT</button>
 <button class="gray" onclick="showTab('report')">REPORT</button>
 </div></div>
-
 <div id="tab-sell" class="card"><h3>Sell Item</h3><div id="sellList"></div></div>
 <div id="tab-stock" class="card" style="display:none"><h3>Add Stock</h3>
 <input id="itemName" placeholder="Item Name e.g Bread">
@@ -60,8 +60,8 @@ button{width:100%;padding:14px;border:none;border-radius:10px;font-size:16px;fon
 
 <script>
 var KEYS = {
-"MAMA KEVIN SHOP":"KEVIN-2026-001",
-"BOMET GENERAL":"BOMET-2026-002",
+  "MAMA KEVIN SHOP":"KEVIN-2026-001",
+  "BOMET GENERAL":"BOMET-2026-002",
   "SHAIRINE HOME SHOP":"SHAIRINE-2026-001",
   "KELVIN TECH SHOP":"KELVIN84",
 };
@@ -69,17 +69,22 @@ var items = JSON.parse(localStorage.getItem("my_items")||"[]");
 var debts = JSON.parse(localStorage.getItem("my_debts")||"[]");
 var sales = Number(localStorage.getItem("my_sales")||0);
 var currentShop = "";
-
+function cleanName(n){ return n.trim().toLowerCase(); }
+(function dedupeOnLoad(){
+  var cleaned = [];
+  items.forEach(function(it){
+    var found = cleaned.find(function(x){ return cleanName(x.name) === cleanName(it.name); });
+    if(found){ found.qty += Number(it.qty||0); found.price = it.price; }
+    else { cleaned.push({name: it.name.trim(), price: it.price, qty: Number(it.qty||0)}); }
+  });
+  items = cleaned;
+})();
 function doUnlock(){
   var shop = document.getElementById("shopInput").value.trim();
   var key = document.getElementById("keyInput").value.trim();
   var msg = document.getElementById("msg");
-  if(KEYS[shop] && KEYS[shop]===key){
-    openShop(shop);
-  } else {
-    msg.innerText = "❌ Wrong Shop Name or Key! Contact Kelvin";
-    alert("Wrong Key! Contact Kelvin");
-  }
+  if(KEYS[shop] && KEYS[shop]===key){ openShop(shop); }
+  else { msg.innerText = "❌ Wrong Shop Name or Key! Contact Kelvin"; alert("Wrong Key! Contact Kelvin"); }
 }
 function openShop(shop){
   currentShop = shop;
@@ -97,14 +102,26 @@ function showTab(t){
   ["sell","stock","debt","report"].forEach(function(x){document.getElementById("tab-"+x).style.display = (x===t?"block":"none")});
   if(t==="report"){document.getElementById("reportBox").innerHTML="<p>Sales: Ksh "+sales+"</p><p>Items: "+items.length+"</p><p>Debts: "+debts.length+"</p>";}
 }
-function save(){localStorage.setItem("my_items",JSON.stringify(items));localStorage.setItem("my_debts",JSON.stringify(debts));localStorage.setItem("my_sales",sales);}
+function save(){
+  localStorage.setItem("my_items",JSON.stringify(items));
+  localStorage.setItem("my_debts",JSON.stringify(debts));
+  localStorage.setItem("my_sales",sales);
+  syncToFirebase();
+}
 function updateUI(){
   document.getElementById("salesTitle").innerText="Sales Today: Ksh "+sales;
-  var s=""; items.forEach(function(it,i){s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" onclick="sellItem('+i+')">SELL CASH</button></div>';});
+  var s="";
+  items.forEach(function(it,i){
+    var disabled = it.qty <= 0 ? "disabled" : "";
+    var btnText = it.qty <= 0 ? "OUT OF STOCK" : "SELL CASH";
+    s+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' (Qty '+it.qty+')</span><button style="width:auto;padding:5px 10px" class="green" '+disabled+' onclick="sellItem('+i+')">'+btnText+'</button></div>';
+  });
   document.getElementById("sellList").innerHTML=s||"No items yet. Go to STOCK.";
-  var st=""; items.forEach(function(it){st+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' x '+it.qty+'</span></div>';});
+  var st="";
+  items.forEach(function(it){st+='<div class="item"><span>'+it.name+' - Ksh '+it.price+' x '+it.qty+'</span></div>';});
   document.getElementById("stockList").innerHTML=st;
-  var d=""; debts.forEach(function(db,i){d+='<div class="item"><span>'+db.name+' owes Ksh '+db.amount+'</span><button style="width:auto;padding:5px 10px" class="green" onclick="payDebt('+i+')">PAID</button></div>';});
+  var d="";
+  debts.forEach(function(db,i){d+='<div class="item"><span>'+db.name+' owes Ksh '+db.amount+'</span><button style="width:auto;padding:5px 10px" class="green" onclick="payDebt('+i+')">PAID</button></div>';});
   document.getElementById("debtList").innerHTML=d;
 }
 function addItem(){
@@ -112,7 +129,14 @@ function addItem(){
   var p=Number(document.getElementById("itemPrice").value);
   var q=Number(document.getElementById("itemQty").value);
   if(!n||!p){alert("Fill name and price");return;}
-  items.push({name:n,price:p,qty:q||1}); save(); updateUI(); alert("Added "+n); document.getElementById("itemName").value="";
+  if(!q) q=1;
+  var found = items.find(function(x){ return cleanName(x.name) === cleanName(n); });
+  if(found){ found.qty += q; found.price = p; }
+  else { items.push({name:n,price:p,qty:q}); }
+  save(); updateUI(); alert("Added "+n);
+  document.getElementById("itemName").value="";
+  document.getElementById("itemPrice").value="";
+  document.getElementById("itemQty").value="";
 }
 function sellItem(i){
   if(items[i].qty<=0){alert("Out of stock");return;}
@@ -127,7 +151,8 @@ function addDebt(){
 function payDebt(i){debts.splice(i,1);save();updateUI();}
 function clearAll(){if(confirm("Clear all?")){items=[];debts=[];sales=0;save();updateUI();}}
 </script>
-  <script>
+
+<script>
 const firebaseConfig = {
   apiKey: "AIzaSyCyKuFAtuhFUk0FGTFwrcm7KP9MjlEOQ0A",
   authDomain: "shop-system-5f90b.firebaseapp.com",
@@ -141,50 +166,49 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const dbRef = db.ref('myshop_data');
-let isLoadingFromFirebase = false;
-let hasLoadedOnce = false;
+let ignoreNextFirebase = false;
+let firebaseReady = false;
 dbRef.once('value').then((snap) => {
   const data = snap.val();
-  if(data){
-    isLoadingFromFirebase = true;
-    for(let k in data){ localStorage.setItem(k, data[k]); }
-    isLoadingFromFirebase = false;
-    hasLoadedOnce = true;
-    location.reload();
-  } else {
-    hasLoadedOnce = true;
+  if(data && data.my_items){
+    try{
+      items = JSON.parse(data.my_items);
+      debts = JSON.parse(data.my_debts||"[]");
+      sales = Number(data.my_sales||0);
+      localStorage.setItem("my_items", data.my_items);
+      localStorage.setItem("my_debts", data.my_debts||"[]");
+      localStorage.setItem("my_sales", sales);
+      updateUI();
+    }catch(e){}
   }
+  firebaseReady = true;
 });
 dbRef.on('value', (snap) => {
-  if(!hasLoadedOnce) return;
+  if(!firebaseReady) return;
+  if(ignoreNextFirebase){ ignoreNextFirebase = false; return; }
   const data = snap.val();
-  if(!data) return;
-  let changed = false;
-  for(let k in data){
-    if(localStorage.getItem(k) !== data[k]){ changed = true; }
-  }
-  if(changed){
-    isLoadingFromFirebase = true;
-    for(let k in data){ localStorage.setItem(k, data[k]); }
-    isLoadingFromFirebase = false;
-    location.reload();
+  if(!data || !data.my_items) return;
+  if(data.my_items !== localStorage.getItem("my_items")){
+    try{
+      items = JSON.parse(data.my_items);
+      debts = JSON.parse(data.my_debts||"[]");
+      sales = Number(data.my_sales||0);
+      localStorage.setItem("my_items", data.my_items);
+      localStorage.setItem("my_debts", data.my_debts||"[]");
+      localStorage.setItem("my_sales", sales);
+      updateUI();
+    }catch(e){}
   }
 });
-const oldSet = localStorage.setItem.bind(localStorage);
-localStorage.setItem = function(k,v){
-  try{ oldSet(k,v); }catch(e){ return; }
-  if(isLoadingFromFirebase) return;
-  try{
-    let all = {};
-    for(let i=0;i<localStorage.length;i++){
-      let key = localStorage.key(i);
-      let safeKey = key.replace(/[\.\$\#\[\]\/]/g, "_");
-      all[safeKey] = localStorage.getItem(key);
-    }
-    dbRef.set(all).catch(()=>{});
-  }catch(e){}
-};
-};
-  </script>
+function syncToFirebase(){
+  if(!firebaseReady) return;
+  ignoreNextFirebase = true;
+  dbRef.set({
+    my_items: JSON.stringify(items),
+    my_debts: JSON.stringify(debts),
+    my_sales: String(sales)
+  }).catch(()=>{});
+}
+</script>
 </body>
   </html>
